@@ -705,5 +705,7 @@ try {
 } finally {
     $db->executeStatement('UPDATE *PREFIX*library_roots SET sync_mode=? WHERE id=?',[$oldMode,$lookupRoot['id']]);
 }
+// Browser journeys exercise normal shelf-directed saves and the catalogue-only exception.
+$db->executeStatement('UPDATE *PREFIX*library_roots SET sync_mode=? WHERE id=?',['export',$lookupRoot['id']]);
 echo "lookup_creation_with_retained_history_verified=true\n";
 echo json_encode(['passed'=>true,'books'=>50,'createMs'=>$createMs,'jobId'=>$job['id']],JSON_THROW_ON_ERROR)."\n";

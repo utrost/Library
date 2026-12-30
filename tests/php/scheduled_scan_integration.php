@@ -19,10 +19,10 @@ try{
  $sidecar=$folder->newFile('protected.opf',scheduleOpf('Original sidecar title'));
  $sourceRoot=\OC::$server->get(\OCA\Library\Service\RootService::class)->saveRoot($uid,'/Schedule fixture','Schedule fixture',true);
  // Exercise an existing shelf created before embedded destinations became the default.
- \OCP\Server::get(\OCP\IDBConnection::class)->executeStatement("UPDATE *PREFIX*library_roots SET sync_mode='legacy' WHERE user_id=? AND id=?",[$uid,$sourceRoot['id']]);
+ \OCP\Server::get(\OCP\IDBConnection::class)->executeStatement("UPDATE *PREFIX*library_roots SET sync_mode='legacy',scan_interval=NULL WHERE user_id=? AND id=?",[$uid,$sourceRoot['id']]);
  $destinationRoot=\OC::$server->get(\OCA\Library\Service\RootService::class)->saveRoot($uid,'/Schedule destination','Schedule destination',true);
  // Exercise an existing shelf created before embedded destinations became the default.
- \OCP\Server::get(\OCP\IDBConnection::class)->executeStatement("UPDATE *PREFIX*library_roots SET sync_mode='legacy' WHERE user_id=? AND id=?",[$uid,$destinationRoot['id']]);
+ \OCP\Server::get(\OCP\IDBConnection::class)->executeStatement("UPDATE *PREFIX*library_roots SET sync_mode='legacy',scan_interval=NULL WHERE user_id=? AND id=?",[$uid,$destinationRoot['id']]);
  checkSchedule($schedules->status($uid)['interval']===0,'Default off');
  try{$schedules->configure($uid,1);throw new RuntimeException('Invalid interval accepted');}catch(InvalidArgumentException){}
  $state=$schedules->configure($uid,3600);checkSchedule($state['nextRunAt']>=time()+3598,'First run after interval');$same=$schedules->configure($uid,3600);checkSchedule($same['nextRunAt']===$state['nextRunAt'],'Repeated save does not postpone');
@@ -55,7 +55,7 @@ try{
  checkSchedule((int)$crossRow['root_id']===(int)$destinationRoot['id']&&$crossRow['cached_path']==='/Schedule destination/stable.epub'&&$crossRow['scan_status']==='indexed','Cross-root move keeps the catalogue identity');
  $db->executeStatement('UPDATE *PREFIX*library_scan_schedule SET last_full_at=? WHERE user_id=?',[time()-8*86400,$uid]);$due();$schedules->runDue();$weekly=$work();checkSchedule($weekly['scopeType']==='all','Seven-day age forces full reconciliation');
  $db->executeStatement('UPDATE *PREFIX*library_scan_schedule SET last_full_revision=? WHERE user_id=?',['older-generator',$uid]);$due();$schedules->runDue();$revisionRun=$work();checkSchedule($revisionRun['scopeType']==='all','Metadata or index generator revision forces full reconciliation');
- $home->newFolder('New root');$newRoot=\OC::$server->get(\OCA\Library\Service\RootService::class)->saveRoot($uid,'/New root','New root',true);$due();$schedules->runDue();$rootRun=$work();checkSchedule($rootRun['scopeType']==='all','Enabled-root configuration change forces full reconciliation');
+ $home->newFolder('New root');$newRoot=\OC::$server->get(\OCA\Library\Service\RootService::class)->saveRoot($uid,'/New root','New root',true);$db->executeStatement('UPDATE *PREFIX*library_roots SET scan_interval=NULL WHERE id=?',[$newRoot['id']]);$due();$schedules->runDue();$rootRun=$work();checkSchedule($rootRun['scopeType']==='all','Enabled-root configuration change forces full reconciliation');
  $journal->recordDirectory($uid,'/Schedule fixture');$rootsService=\OC::$server->get(\OCA\Library\Service\RootService::class);$rootsService->deleteRoot($uid,-999);checkSchedule(count($journal->snapshot($uid))===1,'Unknown root does not clear pending changes');$rootsService->deleteRoot($uid,(int)$newRoot['id']);checkSchedule(count($journal->snapshot($uid))===1,'Root removal preserves another shelf’s pending targets');
  $due();$schedules->runDue();$removedRootRun=$work();checkSchedule($removedRootRun['scopeType']==='all','Root removal forces full reconciliation');
  $deletedFileId=$destination->get('stable.epub')->getId();$destination->delete();checkSchedule(count($journal->snapshot($uid))>=1,'Before-delete event records configured folder removal');$due();$schedules->runDue();$deletedRootRun=$work(true);checkSchedule($deletedRootRun['scopeType']==='incremental'&&$deletedRootRun['filesMissing']===0,'Unavailable configured root preserves its catalogue until verified');

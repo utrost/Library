@@ -314,7 +314,7 @@ final class WriteBackService {
         try {
             if ($this->syncReceipt($uid,$id)) return;
             // Freeze the policy with the receipt. Existing originals retain their restore contract.
-            $payload['temporaryRecovery'] = FileWriteOperation::fromReceipt($payload) !== FileWriteOperation::ConvertToCbz
+            $payload['temporaryRecovery'] = OperationRetention::workingOnly() || FileWriteOperation::fromReceipt($payload) !== FileWriteOperation::ConvertToCbz
                 && \OCP\Server::get(\OCP\IConfig::class)->getUserValue($uid,'library','keep_verified_sync_originals','0') !== '1';
             $bytes=filesize($original)+filesize($candidate);
             if ($bytes>$this->remainingSyncBudget($uid,$budget)) throw new \OCA\Library\Exception\SyncCapacityException('backup_budget',$bytes,true);
@@ -334,7 +334,7 @@ final class WriteBackService {
         foreach ($ids as $id) {
             $job=$this->syncReceipt($uid,$id);
             if (!$job || !in_array($job['status'],$restored ? ['restored','rolled_back','preview'] : ['applied'],true)) return [];
-            if (!empty($job['data']['temporaryRecovery'])) $temporary[]=$job;
+            if (OperationRetention::workingOnly() || !empty($job['data']['temporaryRecovery'])) $temporary[]=$job;
         }
         // A group interrupted across an upgrade must remain restorable as a whole.
         $release=count($temporary)===count($ids);
@@ -367,7 +367,21 @@ final class WriteBackService {
     public function backupFormat(string $uid,string $id): string { $ext=strtolower(pathinfo($this->job($uid,$id)['data']['name'],PATHINFO_EXTENSION));return in_array($ext,['pdf','opf','cbz','cbr','rar'],true)?$ext:'epub'; }
     public function backup(string $uid,string $id): ISimpleFile { $job=$this->job($uid,$id);if (isset($job['data']['sync'])) $this->writableFile($uid,$job['data']['fileId']);return $this->folder($uid)->getFile($id.'-original.epub'); }
     /** Candidate selection and the final locked check use the same recovery criteria. */
-    private const EXPIRABLE=" FROM *PREFIX*library_writeback_jobs w WHERE w.expires_at<?
+    private function expirable(): string {
+        $due = 'w.expires_at<?';
+        if (OperationRetention::workingOnly()) {
+            // A completed book can release its old undo artifacts even if their timer has days left.
+            // A preview belonging to an unfinished run may still be needed to resume it.
+            $due = "($due OR ((w.status IN ('applied','restored','rolled_back') OR (w.status='preview' AND w.sync_run_id IS NOT NULL AND
+                (EXISTS (SELECT 1 FROM *PREFIX*library_file_sync b WHERE b.id=w.sync_run_id AND b.phase='complete')
+                OR NOT EXISTS (SELECT 1 FROM *PREFIX*library_file_sync b WHERE b.id=w.sync_run_id))))
+                AND NOT EXISTS (SELECT 1 FROM *PREFIX*library_writeback_jobs sibling WHERE sibling.user_id=w.user_id
+                    AND sibling.sync_run_id=w.sync_run_id AND sibling.item_id=w.item_id AND sibling.status IN ('writing','recovery_required'))
+                AND NOT EXISTS (SELECT 1 FROM *PREFIX*library_file_sync_rows active WHERE active.run_id=w.sync_run_id
+                    AND active.item_id=w.item_id AND active.status NOT IN ('applied','restored','failed','skipped','unsupported','unchanged'))))";
+        }
+        return " FROM *PREFIX*library_writeback_jobs w WHERE $due
+        AND NOT EXISTS (SELECT 1 FROM *PREFIX*library_provider_files p WHERE p.user_id=w.user_id AND p.id=w.id AND p.status='pending')
         AND (w.payload NOT LIKE '%\"temporaryRecovery\":true%' OR w.payload LIKE '%\"releaseVerified\":true%' OR w.status='restored')
         AND w.status NOT IN ('writing','recovery_required') AND w.payload NOT LIKE '%\"reconciliationPending\":true%'
         AND NOT EXISTS (SELECT 1 FROM *PREFIX*library_file_sync_rows sr WHERE sr.run_id=w.sync_run_id
@@ -380,11 +394,13 @@ final class WriteBackService {
                     AND done.item_id=w.item_id AND done.status IN ('applied','restored') AND done.payload LIKE '%\"verifiedWithoutUndo\":true%')
                 OR s.evidence NOT LIKE '%\"run\":\"%'))";
 
+    }
+
     public function delete(string $uid,string $id,bool $expired=false): bool {
         $lock='library-writeback:'.substr(hash('sha256',$uid),0,46);
         $this->locks->acquireLock($lock,ILockingProvider::LOCK_EXCLUSIVE);
         try {
-            if ($expired && !$this->db->executeQuery('SELECT 1'.self::EXPIRABLE.' AND w.user_id=? AND w.id=?',[time(),$uid,$id])->fetchOne()) return false;
+            if ($expired && !$this->db->executeQuery('SELECT 1'.$this->expirable().' AND w.user_id=? AND w.id=?',[time(),$uid,$id])->fetchOne()) return false;
             $job=$this->job($uid,$id);
             // A legacy shelf intent may have no identifiable owner. Keep its recovery in that case.
             if ($expired && !empty($job['data']['releaseVerified'])) {
@@ -399,10 +415,12 @@ final class WriteBackService {
             }
             if (isset($job['data']['sync']) && !$expired) throw new \DomainException('use_sync_run');
             if (in_array($job['status'],['writing','recovery_required'],true) || !empty($job['data']['reconciliationPending'])) throw new \DomainException('recovery_required');
-            foreach (['original','candidate'] as $kind) {
-                try { $this->folder($uid)->getFile($id.'-'.$kind.'.epub')->delete(); } catch (NotFoundException) {}
+            if ($job['retained_bytes']===null || (int)$job['retained_bytes']!==0 || empty($job['data']['releaseVerified'])) {
+                foreach (['original','candidate'] as $kind) {
+                    try { $this->folder($uid)->getFile($id.'-'.$kind.'.epub')->delete(); } catch (NotFoundException) {}
+                }
             }
-            if (!empty($job['data']['releaseVerified']) && (int)$job['retained_bytes']>0) {
+            if (!OperationRetention::workingOnly() && !empty($job['data']['releaseVerified']) && (int)$job['retained_bytes']>0) {
                 // Keep the verification receipt without retaining either file.
                 $this->db->executeStatement('UPDATE *PREFIX*library_writeback_jobs SET retained_bytes=0,expires_at=? WHERE user_id=? AND id=?',
                     [time()+604800,$uid,$id]);
@@ -456,7 +474,7 @@ final class WriteBackService {
         $params=[time()];
         $scope='';
         if ($owner!==null) { $scope=' AND w.user_id=?'; $params[]=$owner; }
-        $expired=$this->rows('SELECT w.id,w.user_id,w.sync_run_id'.self::EXPIRABLE.$scope.' ORDER BY w.expires_at,w.id LIMIT 5',$params);
+        $expired=$this->rows('SELECT w.id,w.user_id,w.sync_run_id'.$this->expirable().$scope.' ORDER BY w.expires_at,w.id LIMIT 5',$params);
         $deleted=0;
         foreach ($expired as $job) {
             $runLock=$job['sync_run_id']!==null ? 'library-file-sync:'.$job['sync_run_id'] : null;

@@ -10,6 +10,14 @@ final class ManagedShelfEvents {
         return $db->executeQuery("SELECT r.id,r.sync_mode,r.sync_epoch,r.filing_rule,r.filing_generation FROM *PREFIX*library_items i JOIN *PREFIX*library_files f ON f.id=i.library_file_id JOIN *PREFIX*library_roots r ON r.id=f.root_id WHERE i.user_id=? AND i.id=? AND r.user_id=i.user_id AND r.enabled=TRUE AND $eligible",[$uid,$item])->fetchAssociative() ?: null;
     }
 
+    /** Preserve the previous workflow's narrower write scope on upgraded shelves. */
+    public static function eligibleEdits(IDBConnection $db,string $uid,int $item): bool {
+        return (bool)$db->executeQuery("SELECT r.shelf_edit_write FROM *PREFIX*library_items i
+            JOIN *PREFIX*library_files f ON f.id=i.library_file_id AND f.user_id=i.user_id
+            JOIN *PREFIX*library_roots r ON r.id=f.root_id AND r.user_id=i.user_id
+            WHERE i.id=? AND i.user_id=? AND r.enabled=TRUE AND r.sync_mode IN ('legacy','books-legacy','two-way','books-two-way')",[$item,$uid])->fetchOne();
+    }
+
     /** A shelf can prohibit a file write even when the format has no managed worker. */
     public static function savePolicy(IDBConnection $db,string $uid,int $item): ?array {
         return $db->executeQuery("SELECT r.id,r.sync_mode,r.sync_epoch,r.filing_rule,r.filing_generation,f.extension

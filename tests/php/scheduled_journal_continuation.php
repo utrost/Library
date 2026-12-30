@@ -15,6 +15,8 @@ $jobs = $server->get(\OCP\BackgroundJob\IJobList::class);
 try {
     $server->get(\OCP\Files\IRootFolder::class)->getUserFolder($uid)->newFolder('Journal');
     $server->get(\OCA\Library\Service\RootService::class)->saveRoot($uid, '/Journal', 'Journal', true);
+    // Exercise continuation of a previously queued account-wide scan.
+    $db->executeStatement('UPDATE *PREFIX*library_roots SET scan_interval=NULL WHERE user_id=?',[$uid]);
     $schedule->configure($uid, 3600);
     for ($base = 0; $base < 850; $base += 100) {
         $values = []; $params = [];

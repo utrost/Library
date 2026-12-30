@@ -40,6 +40,7 @@ const lookupTrigger = ref(null)
 const lookupPanel = ref(null)
 const lookupNotice = ref(null)
 const lookupStatus = ref(null)
+const titleInput = ref(null)
 async function toggleLookup() {
   lookupOpen.value = !lookupOpen.value
   await nextTick()
@@ -603,7 +604,7 @@ async function load({ silent = false } = {}) {
     if (!itemResponse.ok || !contextResponse.ok) throw new Error(t('library', 'Publication details could not be loaded.'))
     item.value = (await itemResponse.json()).item
     context.value = await contextResponse.json()
-    resetWriteChoice(context.value?.shelfSync ? ['export','two-way'].includes(context.value.shelfSync.mode) : undefined)
+    resetWriteChoice(context.value?.shelfSync ? ['export','two-way'].includes(context.value.shelfSync.mode) : !!context.value?.shelfEligibleEdits)
     if (!item.value || !context.value) throw new Error(t('library', 'Publication not found.'))
     setDraft(item.value)
     needsReload.value = false
@@ -612,7 +613,13 @@ async function load({ silent = false } = {}) {
     applyRedirectFeedback()
     return true
   } catch (cause) { error.value = cause.message || t('library', 'Publication details could not be loaded.') }
-  finally { loading.value = false }
+  finally {
+    loading.value = false
+    if (!silent && editingDetails.value && !lookupOpen.value) {
+      await nextTick()
+      titleInput.value?.scrollIntoView?.({ block: 'center' })
+    }
+  }
 }
 
 async function post(url, values = {}, file = null, { reload = true } = {}) {
@@ -940,7 +947,7 @@ onBeforeUnmount(() => { window.removeEventListener('beforeunload', warnUnsaved);
       </template>
       <template v-else>
       <MetadataLookup v-show="lookupOpen" id="library-lookup-panel" ref="lookupPanel" :comic-vine="context.comicVine" @close="toggleLookup" class="library-full-details-lookup" :inert="editorBlocked" :options="context.lookupOptions" :item="item" :draft="draft"
-        :base-url="itemBase" :request-token="requestToken" :disabled="busy" :staged="lookupApproval !== null" :can-save="!dirty" :prefer-file="writeFiles" :shelf-policy="!!context?.shelfSync" @stage="stageLookup" @save="saveLookup">
+        :base-url="itemBase" :request-token="requestToken" :disabled="busy" :staged="lookupApproval !== null" :can-save="!dirty" :prefer-file="writeFiles" :shelf-policy="true" @stage="stageLookup" @save="saveLookup">
         <template #notice>
           <p v-if="lookupNotice?.text" ref="lookupStatus" :role="lookupNotice.error ? 'alert' : 'status'" tabindex="-1">{{ lookupNotice.text }}</p>
           <InlineFileChange v-if="refileOffer?.fromLookup && refileOffer.item === item.id" v-show="!dirty && !needsReload" :key="refileOffer.token"
@@ -960,11 +967,10 @@ onBeforeUnmount(() => { window.removeEventListener('beforeunload', warnUnsaved);
           :item="item" :draft="draft" :request-token="requestToken" />
         <span v-if="dirty" role="status">{{ t('library', 'Unsaved book changes') }}</span>
         <div class="library-full-details-savebar-actions">
-          <label v-if="dirty && !context?.shelfSync"><input v-model="writeFiles" type="checkbox" :disabled="busy"> {{ t('library', 'Also write approved metadata to eligible files') }}</label>
           <button v-if="needsReload" type="button" class="button secondary" :disabled="busy" @click="retryDetails">{{ t('library', 'Retry') }}</button>
           <button v-if="dirty" type="button" class="button secondary" :disabled="editorBusy" @click="discardBookChanges">{{ t('library', 'Discard changes') }}</button>
           <button v-if="dirty" type="submit" form="library-full-details-metadata-form" class="button" :class="incoming ? 'secondary' : 'primary'" :disabled="editorBusy">{{ busy ? t('library', 'Saving…') : t('library', 'Save metadata') }}</button>
-          <button v-if="dirty && context?.shelfSync" type="submit" form="library-full-details-metadata-form" value="catalogue-only" class="button secondary" :disabled="editorBusy">{{ t('library', 'Save to catalogue') }}</button>
+          <button v-if="dirty" type="submit" form="library-full-details-metadata-form" value="catalogue-only" class="button secondary" :disabled="editorBusy">{{ t('library', 'Save to catalogue') }}</button>
           <button v-if="incoming" type="button" class="button primary" :disabled="editorBusy" @click="finishReview">{{ reviewing ? t('library', 'Updating…') : dirty ? t('library', 'Save, mark reviewed and next') : t('library', 'Mark reviewed and next') }}</button>
         </div>
       </div>
@@ -974,7 +980,7 @@ onBeforeUnmount(() => { window.removeEventListener('beforeunload', warnUnsaved);
           <h2 id="library-full-details-metadata">{{ t('library', 'Book details') }}</h2>
           <form id="library-full-details-metadata-form" @submit.prevent="saveMetadata('catalogue', undefined, $event.submitter?.value === 'catalogue-only')">
             <div class="library-full-details-fields">
-              <label>{{ t('library', 'Title') }}<input v-model="draft.title" required></label>
+              <label>{{ t('library', 'Title') }}<input ref="titleInput" v-model="draft.title" required></label>
               <label>{{ t('library', 'Subtitle') }}<input v-model="draft.subtitle"></label>
               <div class="library-identity-panel library-full-details-wide" @keydown.enter="keepIdentityInputInDraft">
                 <section class="library-identity-row" aria-labelledby="library-full-details-authors-heading">

@@ -51,7 +51,7 @@ for (const suffix of ['', ' @mobile']) test('single-book alternative edition pag
   await page.getByRole('button', { name: 'Discard changes', exact: true }).click()
   expect((await read()).publisher).toBe('')
   await lookup.getByRole('checkbox', { name: 'Publisher', exact: true }).check()
-  await lookup.getByRole('button', { name: 'Save selected details', exact: true }).click()
+  await lookup.getByRole('button', { name: 'Save to catalogue', exact: true }).click()
   await expect(page.getByText('Book details saved', { exact: true })).toBeVisible()
   expect((await read()).publisher).toBe('Alternate Fixture Press')
   await expandBookMetadata(page)

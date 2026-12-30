@@ -25,7 +25,7 @@ final class EditOutcomePreview {
         foreach (array_chunk(array_unique($ids),ItemService::CURATION_ITEMS_LIMIT) as $chunk) {
             $books = $this->items->curationItems($uid,$chunk);
             $marks = implode(',',array_fill(0,count($chunk),'?'));
-            $rows = $this->db->executeQuery("SELECT i.id,f.file_id,f.cached_path,f.extension,r.id AS root,r.path,r.label,r.enabled,r.sync_mode,r.sync_epoch,r.filing_generation,c.name,c.revision,c.definition,fc.permissions,fc.etag
+            $rows = $this->db->executeQuery("SELECT i.id,f.file_id,f.cached_path,f.extension,r.id AS root,r.path,r.label,r.enabled,r.shelf_edit_write,r.sync_mode,r.sync_epoch,r.filing_generation,c.name,c.revision,c.definition,fc.permissions,fc.etag
                 FROM *PREFIX*library_items i JOIN *PREFIX*library_files f ON f.id=i.library_file_id AND f.user_id=i.user_id
                 JOIN *PREFIX*library_roots r ON r.id=f.root_id AND r.user_id=i.user_id
                 LEFT JOIN *PREFIX*library_filing_rules c ON c.id=r.filing_rule LEFT JOIN *PREFIX*filecache fc ON fc.fileid=f.file_id
@@ -40,7 +40,7 @@ final class EditOutcomePreview {
                 $mode = $managed ? ShelfDirection::flow($row['sync_mode']) : 'legacy';
                 if ($managed && !ShelfDirection::supports($row['sync_mode'],$format)) $mode='catalogue';
                 $tags = $row['enabled'] && $row['definition'] ? FilingConvention::tags(json_decode($row['definition'],true,16,JSON_THROW_ON_ERROR)) : [];
-                $group = ['root'=>(int)$row['root'],'shelf'=>$row['label'] ?: $row['path'],'mode'=>$mode,'format'=>$format,
+                $group = ['root'=>(int)$row['root'],'shelf'=>$row['label'] ?: $row['path'],'mode'=>$mode,'eligibleEdits'=>(bool)$row['enabled'] && (bool)$row['shelf_edit_write'],'format'=>$format,
                     'writable'=>(bool)((int)$row['permissions'] & \OCP\Constants::PERMISSION_UPDATE),
                     'convention'=>$row['enabled'] ? $row['name'] : null,'tags'=>$tags];
                 if ($row['enabled'] && ShelfDirection::embedded($row['sync_mode'])) {

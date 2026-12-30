@@ -33,7 +33,7 @@ try {
         $folder->newFile($name.'.opf','<package><metadata><title>'.$name.'</title></metadata></package>');
     }
     [$intake,$archive,$daily] = array_values($roots);
-    verify($rootService->findRoot($uid,$daily)['scanInterval'] === null,'New shelves must inherit');
+    verify($rootService->findRoot($uid,$daily)['scanInterval'] === 0,'New shelves must start with manual scans');
     $schedule->configureShelf($uid,$intake,3600);
     $schedule->configureShelf($uid,$archive,0);
     $due = fn($root) => $db->executeStatement('UPDATE *PREFIX*library_roots SET scan_due_at=? WHERE user_id=? AND id=?',[time()-2,$uid,$root]);
@@ -56,8 +56,8 @@ try {
     verify(!$db->executeQuery("SELECT id FROM *PREFIX*library_files WHERE user_id=? AND cached_path='/Intake/Manual/Manual.opf'",[$uid])->fetchOne(),'Scheduled parent traversed a manual child');
     $journal = Server::get(ScanChangeJournal::class);
     verify((bool)$journal->page($uid,'',1,$archive) && !$journal->page($uid,'',1,$intake),'Acknowledged another shelf');
-    $schedule->configure($uid,86400);
-    $db->executeStatement('UPDATE *PREFIX*library_scan_schedule SET next_run_at=? WHERE user_id=?',[time()-1,$uid]);
+    $schedule->configureShelf($uid,$daily,86400);
+    $due($daily);
     $schedule->runDue();
     verify($jobId($daily)>0 && !$jobId($archive),'Daily and manual scopes were mixed');
     $schedule->configureShelf($uid,$intake,21600);
@@ -67,8 +67,8 @@ try {
     $due($intake); $schedule->runDue(); $worker($intake,true,'Intake');
     $due($intake); $schedule->runDue(); $worker($intake,false,'Intake');
     $due($intake); $schedule->runDue(); $queued=$jobId($intake);
-    $schedule->configureShelf($uid,$intake,null);
-    verify($scans->getJob($uid,$queued)['status']==='cancelled' && $rootService->findRoot($uid,$intake)['scanInterval']===null,'Returning to inherit must release the queued claim');
+    $schedule->configureShelf($uid,$intake,0);
+    verify($scans->getJob($uid,$queued)['status']==='cancelled' && $rootService->findRoot($uid,$intake)['scanInterval']===0,'Returning to manual must release the queued claim');
     $rootService->setRootEnabled($uid,$archive,false);
     $schedule->configureShelf($uid,$archive,3600); $due($archive);
     verify(!$schedule->runDue()['queued'],'Disabled shelf dispatched');

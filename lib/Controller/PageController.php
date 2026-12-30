@@ -101,7 +101,6 @@ class PageController extends Controller {
 
         $user = $this->userSession->getUser();
         $userId = $user !== null ? $user->getUID() : '';
-        $this->initialState->provideInitialState('writeFiles', $userId !== '' && \OCP\Server::get(\OCP\IConfig::class)->getUserValue($userId,'library','sync_manual_edits','0') === '1');
         $this->initialState->provideInitialState('duplicateSuggestions', $this->duplicateIndex?->status($userId)['enabled'] ?? false);
         $showQuality = $this->request->getParam('quality') === '1';
         $showStatistics = $this->request->getParam('statistics') === '1';

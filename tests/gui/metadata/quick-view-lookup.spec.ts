@@ -51,7 +51,7 @@ test('reviews and saves provider details and a cover in Quick View', async ({ pa
   expect(await getCover()).toEqual(originalCover)
   await expect(lookup.getByRole('button', { name: /^Add \d+ fields? to draft$/ })).toHaveCount(0)
 
-  await lookup.getByRole('button', { name: 'Save selected details' }).click()
+  await lookup.getByRole('button', { name: 'Save to catalogue' }).click()
   await expect(sidebar.getByRole('status').filter({ hasText: 'Book details saved' })).toBeVisible()
   await expect(page).toHaveURL(catalogueUrl)
   await lookup.getByRole('button', { name: 'Close', exact: true }).click()

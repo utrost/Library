@@ -50,8 +50,7 @@ async function journey(page, testInfo) {
   await lookup.getByRole('checkbox', { name: 'Title', exact: true }).check()
   const writeFile = testInfo.project.name === 'mobile-chromium'
   const response = page.waitForResponse(response => response.request().method() === 'POST' && response.url().endsWith(original.updateUrl))
-  await lookup.getByLabel('Also write approved metadata to eligible files').setChecked(writeFile)
-  await lookup.getByRole('button', { name: 'Save metadata', exact: true }).click()
+  await lookup.getByRole('button', { name: writeFile ? 'Save metadata' : 'Save to catalogue', exact: true }).click()
   const saved = await response
   expect(saved.ok()).toBe(true)
   const receipt = await saved.json()
@@ -62,7 +61,7 @@ async function journey(page, testInfo) {
   })
   expect(repeated.status()).toBe(200)
   expect(await repeated.json()).toEqual(receipt)
-  expect(saved.request().postData()).toContain(`name="saveDestination"\r\n\r\n${writeFile ? 'file' : 'catalogue'}\r\n`)
+  expect(saved.request().postData()).toContain(`name="saveDestination"\r\n\r\n${writeFile ? 'inherit' : 'catalogue'}\r\n`)
   await expect(lookup.getByRole('status').filter({ hasText: /^Book details saved/ })).toBeFocused()
   await expect(page).toHaveURL(detailsUrl)
   await expect(page.locator('.library-full-details-savebar').getByRole('button', { name: 'Save metadata', exact: true })).toHaveCount(0)

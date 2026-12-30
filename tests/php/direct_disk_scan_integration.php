@@ -43,15 +43,17 @@ $rootId = (int)$roots->saveRoot($uid, '/' . $mount, $mount, true)['id'];
 // Exercise an existing shelf created before embedded destinations became the default.
 \OCP\Server::get(\OCP\IDBConnection::class)->executeStatement("UPDATE *PREFIX*library_roots SET sync_mode='legacy' WHERE user_id=? AND id=?",[$uid,$rootId]);
 $config->setAppValue('library', 'direct_disk_root_ids', (string)$rootId);
-$schedules->configure($uid, 21600);
-$run = static function () use ($db, $uid, $schedules, $scans): array {
-    $db->executeStatement('UPDATE *PREFIX*library_scan_schedule SET next_run_at=? WHERE user_id=?', [time() - 1, $uid]);
+$schedules->configureShelf($uid, $rootId, 21600);
+$run = static function () use ($db, $uid, $rootId, $mount, $schedules, $scans): array {
+    $db->executeStatement('UPDATE *PREFIX*library_roots SET scan_due_at=? WHERE user_id=? AND id=?', [time() - 1, $uid, $rootId]);
     checkDisk($schedules->runDue()['queued'] === 1, 'Expected one due scheduled scan');
-    $id = $schedules->status($uid)['lastJobId'];
-    $args = ['userId' => $uid, 'jobId' => $id, 'scheduled' => true];
+    $shelf = $db->executeQuery('SELECT scan_job_id,scan_full_at,scan_full_revision FROM *PREFIX*library_roots WHERE user_id=? AND id=?',[$uid,$rootId])->fetchAssociative();
+    $id = (int)$shelf['scan_job_id'];
+    $full = $shelf['scan_full_revision'] !== ScheduledScanService::currentRevision() || (int)$shelf['scan_full_at'] <= time()-ScheduledScanService::FULL_RECONCILIATION_SECONDS;
+    $args = ['userId' => $uid, 'jobId' => $id, 'scheduled' => true, 'shelfFull'=>$full, 'shelfPath'=>'/'.$mount];
     Server::get(ScanJob::class)->run($args);
     Server::get(IJobList::class)->remove(ScanJob::class, $args);
-    return $scans->getJob($uid, $id);
+    return $scans->getJob($uid, $id) + ['full'=>$full];
 };
 $find = static function (string $file) use ($db, $uid, $rootId, $mount): array {
     return $db->executeQuery('SELECT i.id,i.title,i.field_values,f.file_id,f.etag,f.scan_status FROM *PREFIX*library_items i JOIN *PREFIX*library_files f ON f.id=i.library_file_id AND f.user_id=i.user_id WHERE i.user_id=? AND f.root_id=? AND f.cached_path=?',
@@ -62,7 +64,7 @@ mkdir($disk . '/removed');
 foreach (['changed.pdf', 'stable.pdf', 'removed/vanished.pdf'] as $name) diskWrite($disk . '/' . $name, $pdf, $time);
 diskWrite($disk . '/changed.opf', diskOpf('Earlier sidecar title'), $time);
 $first = $run();
-checkDisk($first['scopeType'] === 'all' && $first['errorCount'] === 0 && $first['filesIndexed'] >= 3, 'Initial schedule discovers raw files');
+checkDisk($first['scopeType'] === 'root' && $first['full'] && $first['errorCount'] === 0 && $first['filesIndexed'] >= 3, 'Initial schedule discovers raw files');
 $changed = $find('changed.pdf');
 $stable = $find('stable.pdf');
 $removed = $find('removed/vanished.pdf');
@@ -82,7 +84,7 @@ rename($disk . '/removed/vanished.pdf', $parked);
 rmdir($disk . '/removed');
 checkDisk($journal->snapshot($uid) === [], 'Disk changes bypass Nextcloud node events');
 $updated = $run();
-checkDisk($updated['scopeType'] === 'incremental' && $updated['errorCount'] === 0 && $updated['filesMissing'] === 1, 'Due incremental run reconciles the opted-in shelf');
+checkDisk($updated['scopeType'] === 'root' && !$updated['full'] && $updated['errorCount'] === 0 && $updated['filesMissing'] === 1, 'Due incremental run reconciles the opted-in shelf');
 $after = $find('changed.pdf');
 checkDisk((int)$after['id'] === $changedId && $after['file_id'] === $changed['file_id'] && $after['etag'] !== $changed['etag'], 'File revision changes while item identity remains');
 checkDisk($after['title'] === 'My saved correction' && str_contains($after['field_values'], 'New candidate from disk'), 'Rescan preserves correction and presents the new sidecar evidence');

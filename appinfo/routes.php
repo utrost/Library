@@ -17,7 +17,6 @@ return [
         ['name'=>'convention#preview','url'=>'/admin/filing-conventions/preview','verb'=>'POST'],
 
         ['name' => 'provider_settings#personalKey', 'url' => '/settings/{provider}/key', 'requirements' => ['provider' => 'google-books|comic-vine'], 'verb' => 'POST'],
-        ['name'=>'item#saveFileSyncPreference','url'=>'/settings/manual-file-sync','verb'=>'POST'],
         ['name'=>'page#fileSync','url'=>'/api/file-sync','verb'=>'POST'],
         ['name'=>'page#namingRun','url'=>'/api/naming-runs','verb'=>'POST'],
         ['name' => 'thumbnail_settings#save', 'url' => '/admin/thumbnails', 'verb' => 'POST'],

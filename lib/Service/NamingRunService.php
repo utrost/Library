@@ -124,12 +124,16 @@ final class NamingRunService {
     private function editedClassificationFields(string $uid, array $batch): iterable {
         $params = array_keys($batch);
         $placeholders = implode(',', array_fill(0, count($params), '?'));
-        $events = $this->db->executeQuery("SELECT item_id,payload FROM *PREFIX*library_change_history
-            WHERE user_id=? AND item_id IN ($placeholders) AND kind IN ('manual','provider') AND undone=FALSE ORDER BY id DESC", [$uid, ...$params]);
+        $events = $this->db->executeQuery("SELECT item_id,kind,payload FROM *PREFIX*library_change_history
+            WHERE user_id=? AND item_id IN ($placeholders) AND kind IN ('manual','provider','sync_state') AND undone=FALSE ORDER BY id DESC", [$uid, ...$params]);
         $latest = [];
         try {
             while ($row = $events->fetchAssociative()) {
                 $event = json_decode($row['payload'], true, 64, JSON_THROW_ON_ERROR);
+                if ($row['kind']==='sync_state') {
+                    foreach ($event['classification'] ?? [] as $scheme=>$codes) $latest[(int)$row['item_id']][$scheme] ??= $codes;
+                    continue;
+                }
                 if (!is_array($event['before']['classifications'] ?? null) || !is_array($event['after']['classifications'] ?? null)) continue;
                 $id = (int)$row['item_id'];
                 $latest[$id] ??= [];

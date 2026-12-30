@@ -119,15 +119,6 @@ final class ItemController extends Controller {
     }
 
     #[NoAdminRequired]
-    public function saveFileSyncPreference(string $enabled = '0'): RedirectResponse|JSONResponse {
-        $uid = $this->userSession->getUser()?->getUID();
-        if ($uid === null) return new JSONResponse([], 401);
-        if (!in_array($enabled, ['0', '1'], true)) return new JSONResponse([], 422);
-        $this->config->setUserValue($uid, 'library', 'sync_manual_edits', $enabled);
-        return new RedirectResponse($this->urlGenerator->linkToRoute('settings.PersonalSettings.index', ['section' => 'library']) . '#library-settings-metadata-heading');
-    }
-
-    #[NoAdminRequired]
     public function update(int $itemId): RedirectResponse|JSONResponse|TemplateResponse {
         $user = $this->userSession->getUser();
         $metadataAutosave = (string)$this->request->getParam('metadataAutosave', '0') === '1';
@@ -140,7 +131,7 @@ final class ItemController extends Controller {
                 : new RedirectResponse($this->urlGenerator->linkToRoute('library.page.index'));
         }
         $usePreference = $metadataAutosave && $this->request->getParam('useFileSyncPreference') === '1'
-            && $this->config?->getUserValue($user->getUID(), 'library', 'sync_manual_edits', '0') === '1';
+            && \OCA\Library\Service\ManagedShelfEvents::eligibleEdits(\OCP\Server::get(\OCP\IDBConnection::class),$user->getUID(),$itemId);
         $queueFileSync = $queueFileSync || $usePreference;
         if ($user !== null) {
             $draft = [];
@@ -154,7 +145,7 @@ final class ItemController extends Controller {
                     if ($destination === 'inherit') {
                         $policy = \OCA\Library\Service\ManagedShelfEvents::savePolicy(\OCP\Server::get(\OCP\IDBConnection::class), $user->getUID(), $itemId);
                         $queueFileSync = $policy ? \OCA\Library\Service\ShelfDirection::publishes($policy['sync_mode']) && \OCA\Library\Service\ShelfDirection::supports($policy['sync_mode'],$policy['extension'])
-                            : $this->config?->getUserValue($user->getUID(), 'library', 'sync_manual_edits', '0') === '1';
+                            : \OCA\Library\Service\ManagedShelfEvents::eligibleEdits(\OCP\Server::get(\OCP\IDBConnection::class),$user->getUID(),$itemId);
                     }
                 }
                 $revision = (string)$this->request->getParam('metadataRevision', '');

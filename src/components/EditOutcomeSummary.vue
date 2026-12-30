@@ -11,7 +11,7 @@ function affectsLayout(group) {
   return group.convention && fields.value.some(key => (tags[key] || [key]).some(tag => group.tags.includes(tag)))
 }
 function fileOutcome(group) {
-  const write = props.explicit || group.mode === 'legacy' ? props.write : ['export','two-way'].includes(group.mode)
+  const write = props.explicit ? props.write : group.mode === 'legacy' ? group.eligibleEdits : ['export','two-way'].includes(group.mode)
   if (!write || ['catalogue','import'].includes(group.mode)) return t('library','Catalogue only')
   const supported = ['export','two-way'].includes(group.mode)
     ? fields.value.some(key => (group.writeFields ?? props.preview.managedFields).includes(key))
@@ -25,7 +25,7 @@ function origin(group) {
   if (group.mode === 'catalogue') return t('library','Catalogue only')
   if (group.mode === 'import') return t('library','Import changes from files')
   if (props.explicit) return t('library','This operation')
-  return ['export','two-way'].includes(group.mode) ? t('library','Sync supported fields both ways') : t('library','Personal preference')
+  return ['export','two-way'].includes(group.mode) ? t('library','Sync supported fields both ways') : t('library','Shelf settings')
 }
 const path = ref(null)
 watch(() => {

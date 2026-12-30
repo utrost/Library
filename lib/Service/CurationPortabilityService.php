@@ -151,7 +151,7 @@ final class CurationPortabilityService {
         $params=[$uid,$job['work_cursor']];
         if ($kind==='history') {
             $sql='SELECT * FROM *PREFIX*library_change_history WHERE user_id=? AND id>? AND expires_at>? ORDER BY id LIMIT 1';
-            $params[]=time();
+            $params[]=OperationRetention::workingOnly() ? PHP_INT_MAX : time();
         }
         $row=$this->rows($sql,$params)[0] ?? null;
         if (!$row) { $this->db->executeStatement('UPDATE *PREFIX*library_portable_jobs SET stage=stage+1,work_cursor=0 WHERE id=?',[$job['id']]);return; }
@@ -347,6 +347,7 @@ final class CurationPortabilityService {
             $evidence=$d['evidence'] ?? null;if (!is_array($evidence)) throw new \InvalidArgumentException();
             $payload=json_encode(['fields'=>[],'before'=>[],'after'=>[],'source'=>['originalKind'=>$this->text($d,'kind',32),'originalCreated'=>$d['created_at'] ?? null,'evidence'=>$evidence]],JSON_THROW_ON_ERROR);
             if (strlen($payload)>524288) throw new \LengthException('history_too_large');
+            if (OperationRetention::workingOnly()) return null;
             return $this->insert('library_change_history',['user_id'=>$uid,'item_id'=>$id,'kind'=>'imported_evidence','created_at'=>time(),'expires_at'=>time()+15552000,'undone'=>0,'payload'=>$payload]);
         }
         throw new \InvalidArgumentException();

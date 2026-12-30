@@ -56,7 +56,8 @@ test('supports task navigation and keyboard shelf management at desktop widths',
 test('keeps global worker intervals unavailable to regular users', async ({ page }) => {
   await login(page, requiredEnvironment('PW_RECIPIENT_USER'), requiredEnvironment('PW_RECIPIENT_PASSWORD'))
   await page.goto('/settings/user/library')
-  await expect(page.getByRole('button', { name: 'Save schedule' })).toBeVisible()
+  await expect(page.getByText('Set the scan frequency on each shelf.')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Save schedule', exact: true })).toHaveCount(0)
   await expect(page.getByRole('link', { name: 'Administration settings' })).toHaveCount(0)
   const inventory = await page.request.get('/apps/library/api/background-jobs?inventory=1')
   const result = await page.request.get('/settings/admin/library', { maxRedirects: 0 })

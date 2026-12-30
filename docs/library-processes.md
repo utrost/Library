@@ -103,9 +103,17 @@ Searchable PDFs can be created with the [local OCR command](pdf-ocr-workflow.md)
 | Remove an account | The deletion listener removes account-owned Library records, grants involving the account, reader state and devices, private portraits, write-back files and cover caches through their owning services. Nextcloud manages account and source-file lifecycles. [Cleanup service](../lib/Service/LibraryCleanupService.php) · [Account deletion listener](../lib/Listener/UserDeletedListener.php) |
 | Restore an installation | Restore the matching app, database, config, appdata and publication storage from one consistent backup. Include external mounts that hold books. A rescan repopulates observations but cannot reconstruct private corrections, links, positions or undo receipts. [Backup and recovery](recovery.md) |
 
+## Working data only
+
+An administrator can enable this instance-wide policy with **occ config:app:set library working_data_only --value=1**. This authorizes removal of existing completed undo data. New verified book writes and comic conversions release their original and candidate after the checkpoint. Interrupted writes and pending recovery keep their working copies. Bounded maintenance collects older eligible receipts, completed curation work, applied inference previews and discarded or fully reviewed duplicate scans. A duplicate scan keeps outstanding review pairs and discards its temporary comparison index when scanning finishes. Active approvals and explicitly saved duplicate decisions remain available.
+
+The catalogue stores the current field-order and classification evidence used for sync. It discards superseded values, past field changes and the personal undo timeline. The maintenance pass compacts existing events. Disabling the policy later cannot restore removed copies or history.
+
 ## Background processing and retention
 
 The durable job row describes the work. Nextcloud’s background job system supplies execution. Scans have heartbeats, lookup and curation jobs have leases, and file operations have per-destination checkpoints. A periodic sweep recovers queued work. Maintenance prunes expired records in bounded steps. Filesystem writes and SQL commits have separate failure points, which is why the file workflows record what was staged, applied and verified. [Registered jobs](../appinfo/info.xml) · [Worker queue](../lib/Service/WorkerQueue.php) · [Maintenance](../lib/BackgroundJob/MaintenanceJob.php)
+
+The following retention periods apply to installations that retain completed evidence.
 
 | Evidence | Retention behavior |
 | --- | --- |

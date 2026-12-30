@@ -34,7 +34,7 @@ async function journey(page, testInfo) {
   await page.getByRole('button', { name: 'Discard changes', exact: true }).click()
   await expect.poll(async () => (await (await page.request.get(`${base}/sidebar`)).json()).item.publisher).toBe('')
   await lookup.getByRole('checkbox', { name: 'Publisher', exact: true }).check()
-  await lookup.getByRole('button', { name: 'Save selected details', exact: true }).click()
+  await lookup.getByRole('button', { name: 'Save to catalogue', exact: true }).click()
   await expect(page.getByText('Book details saved', { exact: true })).toBeVisible()
   expect((await (await page.request.get(`${base}/sidebar`)).json()).item.fieldSources.publisher).toBe('provider:dnb')
   await expandBookMetadata(page)

@@ -73,7 +73,7 @@ final class RootService {
         $this->db->insertIfNotExist('*PREFIX*library_roots', [
             'user_id' => $userId, 'path' => $path, 'path_hash' => hash('sha256', $path),
             'label' => $this->normalizeLabel($label), 'enabled' => $enabled ? 1 : 0,
-            'sync_mode' => 'books-legacy', 'created_at' => $now, 'updated_at' => $now,
+            'sync_mode' => 'catalogue', 'scan_interval'=>0, 'shelf_edit_write'=>0, 'created_at' => $now, 'updated_at' => $now,
         ], ['user_id', 'path_hash']);
         return $this->findByPath($userId, $path) ?? throw new \RuntimeException('Shelf creation failed');
     }
@@ -175,6 +175,7 @@ final class RootService {
             'filingGeneration' => (int)($row['filing_generation'] ?? 0),
             'scanInterval' => isset($row['scan_interval']) ? (int)$row['scan_interval'] : null,
             'scanDueAt' => (int)($row['scan_due_at'] ?? 0),
+            'eligibleEdits' => !empty($row['shelf_edit_write']),
             'syncMode' => $row['sync_mode'] ?? 'legacy',
             'lastScanAt' => $row['last_scan_at'] !== null ? (int)$row['last_scan_at'] : null,
         ];

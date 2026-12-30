@@ -1,5 +1,7 @@
 # Automatic Library scans
 
+From 0.6.7 each shelf has its own schedule. Choose Manual only, Every hour, Every 6 hours or Every day in that shelf’s settings. Existing inherited intervals are copied at upgrade. The personal scheduler behavior described below applies to older versions.
+
 Open **Personal settings → Library → Scans and jobs → Automatic scans**. The personal schedule starts **Off**. Choose **Every hour**, **Every 6 hours** or **Every day** and select **Save schedule**. The first run becomes eligible after the chosen interval.
 
 In **0.6.4-rc.9**, new and upgraded shelves start at **Use personal schedule**. To set a different interval, open **Shelves → Shelf actions → Shelf settings**, choose the frequency for that shelf and select **Save shelf schedule**. The row shows the effective frequency and, when available, the next eligible time in UTC.
