@@ -330,6 +330,32 @@ if (($argv[1] ?? '')==='working-only') {
             [$emptyReceipt,$uid,$id,'applied','{"releaseVerified":true}',time(),time()+604800,0,null]);
         Server::get(\OCA\Library\Service\WriteBackService::class)->expire($uid);
         check(!$db->executeQuery('SELECT id FROM *PREFIX*library_writeback_jobs WHERE id=?',[$emptyReceipt])->fetchOne(),'old verified receipts clear without waiting for the former undo window');
+        $writer=Server::get(\OCA\Library\Service\WriteBackService::class);
+        $run=bin2hex(random_bytes(16));
+        $receipts=[bin2hex(random_bytes(16)),bin2hex(random_bytes(16))];
+        $original=tempnam(sys_get_temp_dir(),'obsolete-preview');
+        $candidate=tempnam(sys_get_temp_dir(),'obsolete-preview');
+        try {
+            file_put_contents($original,'original');file_put_contents($candidate,'candidate');
+            foreach ($receipts as $receipt) {
+                $writer->retainSync($uid,$id,$receipt,['managed'=>true,'operation'=>'update_metadata','syncRun'=>$run,'limit'=>1024],$original,$candidate,4096);
+            }
+        } finally { unlink($original);unlink($candidate); }
+        $intent=json_encode(['intent'=>['run'=>$run],'keep'=>'unrelated evidence'],JSON_THROW_ON_ERROR);
+        $db->executeStatement('UPDATE *PREFIX*library_shelf_sync SET evidence=? WHERE user_id=? AND item_id=?',[$intent,$uid,$id]);
+        check($writer->expire($uid)===0,'the current shelf keeps both staged destinations');
+        $db->executeStatement("UPDATE *PREFIX*library_writeback_jobs SET status='writing' WHERE id=?",[$receipts[1]]);
+        $db->executeStatement('UPDATE *PREFIX*library_roots SET sync_epoch=sync_epoch+1 WHERE id=?',[$root]);
+        check($writer->expire($uid)===0,'an interrupted installation protects its entire group across a policy change');
+        $db->executeStatement("UPDATE *PREFIX*library_writeback_jobs SET status='preview' WHERE id=?",[$receipts[1]]);
+        $sourceHash=hash('sha256',$file->getContent());
+        check($writer->expire($uid)===2 && $writer->expire($uid)===0,'ordinary maintenance discards obsolete previews exactly once');
+        $store=Server::get(\OCP\Files\AppData\IAppDataFactory::class)->get('library')->getFolder('writeback-'.hash('sha256',$uid));
+        foreach ($receipts as $receipt) {
+            check(!$store->fileExists($receipt.'-original.epub') && !$store->fileExists($receipt.'-candidate.epub'),'both staged files are removed');
+        }
+        $after=$db->executeQuery('SELECT evidence FROM *PREFIX*library_shelf_sync WHERE user_id=? AND item_id=?',[$uid,$id])->fetchOne();
+        check(json_decode($after,true)===['keep'=>'unrelated evidence'] && hash('sha256',$file->getContent())===$sourceHash,'the obsolete intent is cleared and the publication is untouched');
     } finally { $config->setAppValue('library','working_data_only',$prior); }
     exit;
 }
