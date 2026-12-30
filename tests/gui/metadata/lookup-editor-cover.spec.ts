@@ -33,7 +33,7 @@ async function journey(page, testInfo) {
   expect(await (await page.request.get(`${base}/cover?refresh=1`)).body()).toEqual(beforeImage)
   await lookup.getByRole('checkbox', { name: 'Publisher', exact: true }).check()
   await lookup.getByRole('checkbox', { name: 'Use this cover, replacing the current cover if present', exact: true }).check()
-  await lookup.getByRole('button', { name: 'Save selected details', exact: true }).click()
+  await lookup.getByRole('button', { name: 'Save to catalogue', exact: true }).click()
   await expect(page.getByText('Book details saved', { exact: true })).toBeVisible()
   const after = (await (await page.request.get(`${base}/sidebar`)).json()).item
   expect(after.publisher).toBe('Cover Press')

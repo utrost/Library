@@ -23,11 +23,11 @@ if ($seed) {
     $root = $roots->saveRoot($uid, '/SSD', 'SSD', true);
     Server::get(IConfig::class)->setAppValue('library','direct_disk_root_ids',(string)$root['id']);
     $scanner->scan($uid, (int)$root['id']);
-    Server::get(ScheduledScanService::class)->configure($uid, 21600);
+    Server::get(ScheduledScanService::class)->configureShelf($uid, (int)$root['id'], 21600);
 } elseif ($argv[1] === 'scan') {
     $scanner->scan($uid);
 } elseif ($argv[1] === 'due') {
-    $db->executeStatement('UPDATE *PREFIX*library_scan_schedule SET next_run_at=? WHERE user_id=?',[time()-1,$uid]);
+    $db->executeStatement('UPDATE *PREFIX*library_roots SET scan_due_at=? WHERE user_id=? AND path=?',[time()-1,$uid,'/SSD']);
     exit;
 }
 $row = $db->executeQuery('SELECT i.id, f.file_id, f.etag, f.cached_path FROM *PREFIX*library_items i JOIN *PREFIX*library_files f ON f.id=i.library_file_id WHERE f.user_id=? AND f.cached_path=?',[$uid,'/SSD/issue.pdf'])->fetchAssociative();

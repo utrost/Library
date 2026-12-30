@@ -376,6 +376,8 @@ final class WriteBackService {
                 (w.status IN ('applied','restored','rolled_back') OR (w.status='preview' AND w.sync_run_id IS NOT NULL AND
                 (EXISTS (SELECT 1 FROM *PREFIX*library_file_sync b WHERE b.id=w.sync_run_id AND b.phase='complete')
                 OR NOT EXISTS (SELECT 1 FROM *PREFIX*library_file_sync b WHERE b.id=w.sync_run_id))))
+                AND NOT EXISTS (SELECT 1 FROM *PREFIX*library_writeback_jobs sibling WHERE sibling.user_id=w.user_id
+                    AND sibling.sync_run_id=w.sync_run_id AND sibling.item_id=w.item_id AND sibling.status IN ('writing','recovery_required'))
                 AND NOT EXISTS (SELECT 1 FROM *PREFIX*library_file_sync_rows active WHERE active.run_id=w.sync_run_id
                     AND active.item_id=w.item_id AND active.status NOT IN ('applied','restored','failed','skipped','unsupported','unchanged'))))";
         }

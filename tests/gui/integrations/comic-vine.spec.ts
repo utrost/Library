@@ -158,8 +158,8 @@ test('Review and save selected Comic Vine metadata @comic-vine-apply', async ({ 
     const book = async () => (await (await page.request.get('/apps/library/items/' + id + '/sidebar')).json()).item
     const before = await book()
     await expect(page.getByRole('button', { name: 'Refile now' })).toHaveCount(0)
-    await panel.getByLabel('Also write approved metadata to eligible files').uncheck()
-    await panel.getByRole('button', { name: 'Save metadata' }).click()
+    await expect(panel.getByLabel('Also write approved metadata to eligible files')).toHaveCount(0)
+    await panel.getByRole('button', { name: 'Save to catalogue', exact: true }).click()
     const refile = page.getByRole('button', { name: 'Refile now' })
     await expect(refile).toBeEnabled()
     const saved = await book()

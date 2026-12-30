@@ -279,22 +279,28 @@ final class ChangeHistoryService {
     }
     public function expire(): int {
         if (OperationRetention::workingOnly()) {
-            // Initial scans alone carry no ordering or ownership decisions. Drop a page at once.
+            $rows=$this->db->executeQuery("SELECT id,user_id,item_id FROM *PREFIX*library_change_history WHERE kind<>'sync_state' ORDER BY id LIMIT 1000")->fetchAllAssociative();
+            if (!$rows) return 0;
+            // Keep each sweep bounded even after all the scan-only books have been removed.
             $observations=$this->db->executeQuery("SELECT h.id FROM *PREFIX*library_change_history h
-                WHERE h.kind='scan' AND NOT EXISTS (SELECT 1 FROM *PREFIX*library_change_history e
-                WHERE e.user_id=h.user_id AND e.item_id=h.item_id AND e.kind<>'scan') ORDER BY h.id LIMIT 1000")->fetchFirstColumn();
+                WHERE h.id>=? AND h.id<=? AND h.kind='scan' AND NOT EXISTS (SELECT 1 FROM *PREFIX*library_change_history e
+                WHERE e.user_id=h.user_id AND e.item_id=h.item_id AND e.kind<>'scan')",
+                [$rows[0]['id'],$rows[count($rows)-1]['id']])->fetchFirstColumn();
             if ($observations) {
                 $marks=implode(',',array_fill(0,count($observations),'?'));
                 return $this->db->executeStatement("DELETE FROM *PREFIX*library_change_history WHERE kind='scan' AND id IN ($marks)",$observations);
             }
-            $rows=$this->db->executeQuery("SELECT user_id,item_id FROM *PREFIX*library_change_history WHERE kind<>'sync_state' ORDER BY id LIMIT 500")->fetchAllAssociative();
             $seen=[];
             foreach ($rows as $row) {
                 $item=(int)$row['item_id'];
                 if (isset($seen[$item])) continue;
                 $seen[$item]=true;
                 try { $this->compact($row['user_id'],$item); }
-                catch (\OutOfBoundsException $e) { if ($e->getMessage()!=='item_not_found') throw $e; }
+                catch (\OutOfBoundsException $e) {
+                    if ($e->getMessage()!=='item_not_found') throw $e;
+                    $this->db->executeStatement('DELETE FROM *PREFIX*library_change_history WHERE user_id=? AND item_id=?
+                        AND NOT EXISTS (SELECT 1 FROM *PREFIX*library_items WHERE user_id=? AND id=?)',[$row['user_id'],$item,$row['user_id'],$item]);
+                }
             }
             return count($seen);
         }
