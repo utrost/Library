@@ -335,7 +335,7 @@ Deployment note: stop/restart long-running Nextcloud job workers when replacing 
 - `library_thumbnail_users` tracks cache owners after root removal. Private thumbnail bytes live in Nextcloud appdata, not in this registry table or source folders. Cache keys include source revisions; administrator budgets and expiry maintenance bound storage.
 - Guided rules, advanced patterns and folder assignments live in per-user app preferences; they do not have dedicated schema tables. Administrator thumbnail settings use app configuration.
 
-See the [schema inventory](database-schema.md), [automatic scans](automatic-scans.md), [metadata extraction guide](extracting-metadata.md) and [performance runbook](performance-benchmarking.md) for details.
+See the [schema inventory](database-schema.md), [automatic scans](automatic-scans.md), [metadata extraction guide](extracting-metadata.md) and [performance runbook](https://github.com/utrost/Library/blob/aa9e1a1e502290cb869e7f3c81ae850474007f6a/docs/performance-benchmarking.md) for details.
 
 
 ## Invalid extracted authors (alpha.25)

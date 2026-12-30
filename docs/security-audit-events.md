@@ -51,5 +51,3 @@ Start with conservative alerting and tune after observing alpha traffic:
 ## Retention expectation
 
 Keep application logs containing `library.security_audit` for at least 30 days on alpha/test instances, or the same retention period as Nextcloud security/authentication logs if that is longer. Rotate normally; these events do not require storing request bodies or uploaded bytes.
-
-For installed verification, copy `tests/php/security_audit_http_fixture.php` to `/tmp/security-audit-http.php` on a disposable Nextcloud container. With the standard Playwright login environment and `PW_AUDIT_FIXTURE=1`, run `tests/gui/details/security-audit-events.spec.ts`. It checks actual log entries for both outcomes of root deletion, a missing root, an invalid import, a diagnostic limit and an archive limit.

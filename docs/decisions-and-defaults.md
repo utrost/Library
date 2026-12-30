@@ -111,7 +111,7 @@ Unless stated otherwise, the owner acts and the choice covers the current select
 | Original managed shelf → **Find moved books on this page** | Runs on request. Eligible suggested pairs on the returned page start **checked**. | Compare old and new paths, uncheck exceptions, then **Relink selected books**. The worker rechecks identity. For a known replacement use **Check replacement source**, then **Relink source**. This changes which file belongs to the existing book. |
 | **File write status / Write metadata to files** → pause, retry or restore | Approved work continues after the page closes. A space shortage can pause a run. | **Resume** continues authorized work. **Review changed files** prepares a fresh comparison. **Restore original files** requests conditional restoration of retained bytes. Catalogue Undo and move reversal have separate receipts. Check per-book outcomes, especially after a partial restore. |
 
-[File comparison and selection](../src/components/FileMetadataSync.vue) · [File writes and restores](../lib/Service/FileSyncRuns.php) · [Destination checks](../lib/Service/FileSyncDocuments.php) · [EPUB field defaults](../src/components/WriteBack.vue) · [Filing controls](../src/components/FilingWorkbench.vue) · [Relink selection](../templates/shelf-moved-books.php) · [OCR workflow](../docs/pdf-ocr-workflow.md)
+[File comparison and selection](../src/components/FileMetadataSync.vue) · [File writes and restores](../lib/Service/FileSyncRuns.php) · [Destination checks](../lib/Service/FileSyncDocuments.php) · [EPUB field defaults](../src/components/WriteBack.vue) · [Filing controls](../src/components/FilingWorkbench.vue) · [Relink selection](../templates/shelf-moved-books.php)
 
 ## Access, personal data and removal
 

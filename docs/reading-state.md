@@ -30,7 +30,6 @@ Home and the sidebar’s **Continue reading** show saved places first, with the 
 
 In Book details, expand **Reading history** for the reader you want. Choose **Restore this place**, then resume in Library or pull progress in KOReader. Restoring adds a checkpoint to that reader’s history, with the previous place still available. If another device reported a change while the chooser was open, the list refreshes and asks you to choose again. A revoked grant removes access to the book and its history through that grant.
 
-The disposable identity test moves and renames a real EPUB, creates a byte-identical copy, edits its embedded metadata, then deletes and replaces the source at the same path. The moved file kept both readers’ positions. The copy had its own Library history and KOReader declined the ambiguous pairing. Metadata write-back invalidated only the changed edition. A new file at the same path receives a separate publication unless Library can verify the earlier file identity. Its reading history starts empty. The original last-opened time, manual reading status and list membership survived. The PDF fixture also retained a KOReader page and percentage. [File identity integration test](../scripts/smoke-reading-identity.sh)
 
 ## Export, restore and clear positions
 
@@ -42,6 +41,5 @@ Device passwords, verifiers, grants and sync associations are excluded. The arch
 
 **Reading apps → Manage personal reading history → Clear my reading history** removes your current positions, earlier checkpoints and book sync pairings, including old preview positions. Device registrations, manual reading status, files and previously prepared archives have independent lifetimes. Delete unwanted archive jobs in the curation workbench and remove exported copies wherever you saved them.
 
-The disposable transfer test exported two copies of an illustrated EPUB on MariaDB and restored them into separate accounts on SQLite and PostgreSQL 18.7. It checks legacy positions, a backward move with its earlier location, repeat import, different file bytes, unknown schema, unavailable sharing, explicit KOReader publication and user-controlled clearing. Run the two-instance harness with the same container variables as the curation transfer test. [Reading archive transfer test](../scripts/smoke-reading-archive.sh)
 
 Reading tools annotations use the private `library-annotations` adapter. Current EPUB text offsets and PDF rectangles are rebound to a verified destination edition. Older-edition anchors remain identifiable. An unavailable source produces an unavailable record with the reader’s own annotation text for manual recovery. A missing or ambiguous destination is reported during review. A repeated restore preserves the original entries and a differing destination collection requires review. Existing PDF preview highlights become portable on their first explicit edit in the current reader.

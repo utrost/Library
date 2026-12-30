@@ -8,7 +8,7 @@ You need a Nextcloud account with the **Library** app enabled. Your administrato
 
 On HTTPS installations, supported EPUB, PDF and comic book details also offer **Open in RustReader**. Install a RustReader version that handles Nextcloud file links, connect it to your personal WebDAV folder and confirm the file link. RustReader resolves the file ID using your account, including after a rename. On 0.5, **Open** starts Library’s reader for a supported edition. Choose **Open in Files** for a configured Files viewer or **Download** for a local copy.
 
-Choose a few EPUB downloads from the [Gutenberg example books](gutenberg-example-books.md). The screenshots use all 40 books in that list. Downloading books from Gutenberg and uploading them to Nextcloud are separate steps; Library scans files already stored in Nextcloud.
+Choose a few EPUBs that you already own or download public-domain titles from [Project Gutenberg](https://www.gutenberg.org/). Upload them to the Nextcloud folder you want Library to scan.
 
 ## Put your books in Nextcloud Files
 

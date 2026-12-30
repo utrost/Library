@@ -3,7 +3,7 @@
 **Update in 0.6.0-rc.7.** Each reader now enters their own Google Books API key in **Personal settings → Library**. The instance key described below is retired.
 
 
-Status: installed development alpha.6 contract, updated 2026-11-08. Provider policy/attribution/retention acceptance remains open in [#181](https://github.com/utrost/Library/issues/181). Current delivery evidence: [alpha.6 verification](curation-alpha6-verification.md#signed-package-delivery); the [alpha.5 checkpoint](lookup-editor-covers-alpha5.md) remains historical evidence. This document does not certify a stable 0.4 release.
+Status: installed development alpha.6 contract, updated 2026-11-08. Provider policy/attribution/retention acceptance remains open in [#181](https://github.com/utrost/Library/issues/181). Current delivery evidence: [alpha.6 verification](https://github.com/utrost/Library/blob/aa9e1a1e502290cb869e7f3c81ae850474007f6a/docs/curation-alpha6-verification.md#signed-package-delivery); the [alpha.5 checkpoint](lookup-editor-covers-alpha5.md) remains historical evidence. This document does not certify a stable 0.4 release.
 
 ## User action and data boundary
 

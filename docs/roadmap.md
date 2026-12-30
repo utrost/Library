@@ -2,9 +2,9 @@
 
 **Current stable release: 0.6.5.** See the [stable release and acceptance record](https://github.com/utrost/Library/releases/tag/v0.6.5).
 
-**New in 0.6.3.** Managed shelves support two-way metadata reconciliation, destination filing conventions, direct-disk refresh controls and content-based recovery of moved books. The external-edit and relink changes were verified locally on disposable Nextcloud 34.0.4. [Workflow and limits](managed-shelves.md) · [Verification record](managed-shelf-verification.md#external-edits-and-moved-books)
+**New in 0.6.3.** Managed shelves support two-way metadata reconciliation, destination filing conventions, direct-disk refresh controls and content-based recovery of moved books. The external-edit and relink changes were verified locally on disposable Nextcloud 34.0.4. [Workflow and limits](managed-shelves.md) · [Verification record](https://github.com/utrost/Library/blob/aa9e1a1e502290cb869e7f3c81ae850474007f6a/docs/managed-shelf-verification.md#external-edits-and-moved-books)
 
-**Earlier release milestones.** The signed 0.3.0 package passed its NC33–35 certification and shipped on the Stable channel. The 0.4.0-alpha.9 developer build added Incoming review, scan reports and edition comparison. [0.3 verification](release-verification.md) · [0.4 implementation ledger](0.4-implementation-status.md) · [Alpha.9 deployment record](ux-alpha9-verification.md)
+**Earlier release milestones.** The signed 0.3.0 package passed its NC33–35 certification and shipped on the Stable channel. The 0.4.0-alpha.9 developer build added Incoming review, scan reports and edition comparison. [0.3 verification](https://github.com/utrost/Library/blob/aa9e1a1e502290cb869e7f3c81ae850474007f6a/docs/release-verification.md) · [0.4 implementation ledger](https://github.com/utrost/Library/blob/aa9e1a1e502290cb869e7f3c81ae850474007f6a/docs/0.4-implementation-status.md) · [Alpha.9 deployment record](https://github.com/utrost/Library/blob/aa9e1a1e502290cb869e7f3c81ae850474007f6a/docs/ux-alpha9-verification.md)
 
 Previous deployment checkpoint: signed **0.3.0-alpha.36** added the mixed filename/path worklist. Its verification and deployment record remains historical; those features are retained in stable 0.3.0.
 
@@ -18,7 +18,7 @@ Alpha.29 fixes selective content-search performance and surname searches in the 
 
 Alpha.28 adds direct destination-author typeahead for merge/reassign, starting after three letters and offering creation after an empty search. See the alpha.28 verification record. The alpha.28 deployment is historical; those features are retained in stable 0.3.0.
 
-Pre-release architecture: [review](pre-release-architecture-review.md) and [implementation/acceptance plan](pre-release-architecture-plan.md). Account isolation, atomic editing, deletion, authority and recovery contracts, declared database engines, schema parity checks and paged change-journal processing are merged. Disposable NC34 acceptance and the nine-combination fresh database matrix passed for the earlier candidate. The signed alpha.9 fresh and upgrade matrix passed on NC33–35. The alpha.11 populated NC34 deployment is complete; owner acceptance remains.
+Pre-release architecture: [review](https://github.com/utrost/Library/blob/aa9e1a1e502290cb869e7f3c81ae850474007f6a/docs/pre-release-architecture-review.md) and [implementation/acceptance plan](pre-release-architecture-plan.md). Account isolation, atomic editing, deletion, authority and recovery contracts, declared database engines, schema parity checks and paged change-journal processing are merged. Disposable NC34 acceptance and the nine-combination fresh database matrix passed for the earlier candidate. The signed alpha.9 fresh and upgrade matrix passed on NC33–35. The alpha.11 populated NC34 deployment is complete; owner acceptance remains.
 
 Status: **0.3.0** is available in the App Store Stable channel. The preserved private **0.2.0-beta.3** package remains an upgrade-test baseline.
 
@@ -26,7 +26,7 @@ Last updated: 2026-12-12
 
 ## Current implementation expansion
 
-The user approved the remaining 0.4 work plus classification pickers, optional genre hierarchy/starter vocabulary and explicit in-file metadata write-back. Signed alpha.9 includes these first slices, the Nextcloud integrations and DNB/Library of Congress lookup on developer NC34; focused delivery checks pass, with broader functional and release acceptance still open. See the [scope ledger](0.4-implementation-status.md) and [source contract](curation-alpha6.md). New Arabic translation/UI work is excluded.
+The user approved the remaining 0.4 work plus classification pickers, optional genre hierarchy/starter vocabulary and explicit in-file metadata write-back. Signed alpha.9 includes these first slices, the Nextcloud integrations and DNB/Library of Congress lookup on developer NC34; focused delivery checks pass, with broader functional and release acceptance still open. See the [scope ledger](https://github.com/utrost/Library/blob/aa9e1a1e502290cb869e7f3c81ae850474007f6a/docs/0.4-implementation-status.md) and [source contract](curation-alpha6.md). New Arabic translation/UI work is excluded.
 
 The earlier blanket source-write deferral below is historical. The current boundary permits **separately reviewed EPUB 2/3 metadata write-back on writable local filesystem storage**, with retained originals and guarded recovery. Remote/encrypted source writes are refused before opening a writable stream; Library-only editing remains available. Ordinary metadata Save and scans remain Library-only. Adjacent OPF/JSON, PDF and comic-archive write-back remain outside this implementation.
 
@@ -43,7 +43,7 @@ The release themes below guide sequencing. They are not delivery dates or claims
 | **0.5 next stable** | Read and remember | Built-in EPUB reading and cross-device resume, authenticated OPDS, device settings, KOReader sync, Continue reading and portable personal activity. | EPUB Viewer uses Files handoff. Moon+ supports tested OPDS acquisition. Moon+ WebDAV progress and BOOX NeoReader locations have no verified Library adapter. Highlights, reading notes and insights have separate follow-up issues. |
 | **0.6** | Explore your knowledge | Article/chapter discovery; optional full-text and semantic discovery, questions grounded in cited passages, reading paths and connections between books, highlights and notes. | Broader synthesis and personal recommendations, subject to corpus coverage, retrieval quality, permissions and resource limits. |
 
-**0.5 reader delivery (2026-12-10).** The development build opens owned and shared reflowable EPUBs, saves an individual passage and restores it on a second device. The client matrix records the tested versions and access paths for KOReader, Foliate, Moon+ and the optional Nextcloud EPUB Viewer. PDF and comic page reading, research tools, offline use and RustReader interchange follow the EPUB milestone. The published stable release and signed candidates have their own acceptance records. [Built-in reader roadmap](built-in-reader-roadmap.md) · [Client compatibility](reader-device-compatibility.md) · [Integrated reader acceptance](reader-accessibility.md#integrated-reading-journey)
+**0.5 reader delivery (2026-12-10).** The development build opens owned and shared reflowable EPUBs, saves an individual passage and restores it on a second device. The client matrix records the tested versions and access paths for KOReader, Foliate, Moon+ and the optional Nextcloud EPUB Viewer. PDF and comic page reading, research tools, offline use and RustReader interchange follow the EPUB milestone. The published stable release and signed candidates have their own acceptance records. [Built-in reader roadmap](built-in-reader-roadmap.md) · [Client compatibility](reader-device-compatibility.md) · [Integrated reader acceptance](https://github.com/utrost/Library/blob/aa9e1a1e502290cb869e7f3c81ae850474007f6a/docs/reader-accessibility.md#integrated-reading-journey)
 
 **First post-release feature slice:** one-book **Improve book details**. Start with existing metadata and identifiers, consult optional Google Books/Open Library adapters, preview field-level suggestions with evidence, and apply only accepted changes. Follow with bounded batch execution. Provider availability and terms must be checked during implementation; Goodreads and Amazon are optional investigations, not dependencies.
 
@@ -57,27 +57,27 @@ The release themes below guide sequencing. They are not delivery dates or claims
 
 ### 0.5 stable release and carried-forward acceptance
 
-The [0.4 implementation ledger](0.4-implementation-status.md) records the enrichment, sharing and curation work carried into the 0.5 line. The stable release decision supersedes the 0.4 delivery and release-preparation trackers ([#220](https://github.com/utrost/Library/issues/220), [#231](https://github.com/utrost/Library/issues/231)). Open acceptance remains with the feature issues. Reader integration delivery is recorded in [#235](https://github.com/utrost/Library/issues/235).
+The [0.4 implementation ledger](https://github.com/utrost/Library/blob/aa9e1a1e502290cb869e7f3c81ae850474007f6a/docs/0.4-implementation-status.md) records the enrichment, sharing and curation work carried into the 0.5 line. The stable release decision supersedes the 0.4 delivery and release-preparation trackers ([#220](https://github.com/utrost/Library/issues/220), [#231](https://github.com/utrost/Library/issues/231)). Open acceptance remains with the feature issues. Reader integration delivery is recorded in [#235](https://github.com/utrost/Library/issues/235).
 
 - Metadata lookup and batch review are tracked in [#179](https://github.com/utrost/Library/issues/179) and [#186](https://github.com/utrost/Library/issues/186). Provider policy, edition selection, signed-package acceptance and batch verification remain in [#181](https://github.com/utrost/Library/issues/181), [#183](https://github.com/utrost/Library/issues/183), [#187](https://github.com/utrost/Library/issues/187) and [#211](https://github.com/utrost/Library/issues/211).
-- RC5 handles current LoC Folio records, honours the Google Books response cache lifetime, retains accepted provider attribution after rescans and supports grouped catalogue Undo. The [lookup handbook](bulk-metadata-lookup.md) describes the workflow, and the [signed RC5 verification](bulk-metadata-lookup-refinements.md#signed-rc5-acceptance) records the focused acceptance checks. The [provider contract](metadata-provider-contract.md) records the remaining policy review for saved Google Books suggestions and receipts.
+- RC5 handles current LoC Folio records, honours the Google Books response cache lifetime, retains accepted provider attribution after rescans and supports grouped catalogue Undo. The [lookup handbook](bulk-metadata-lookup.md) describes the workflow, and the [signed RC5 verification](https://github.com/utrost/Library/blob/aa9e1a1e502290cb869e7f3c81ae850474007f6a/docs/bulk-metadata-lookup-refinements.md#signed-rc5-acceptance) records the focused acceptance checks. The [provider contract](metadata-provider-contract.md) records the remaining policy review for saved Google Books suggestions and receipts.
 - The read-only sharing implementation and deployment are tracked in [#180](https://github.com/utrost/Library/issues/180). See the [installed multi-user checks and signed-package certification](https://github.com/utrost/Library/issues/194) and the [legacy Files-share recovery results](https://github.com/utrost/Library/issues/197).
 - Curation archive capacity and reviewed restore passed acceptance with the [signed 0.5.1 indexing check](https://github.com/utrost/Library/issues/221#issuecomment-7727043008). See [bulk organisation #222](https://github.com/utrost/Library/issues/222), [Incoming #223](https://github.com/utrost/Library/issues/223) and [change history #224](https://github.com/utrost/Library/issues/224) for their acceptance records.
 
-Before Store promotion, certify the exact signed archive, including fresh installs, direct upgrades from 0.3.0 and recovery. Use the same candidate for the [public pilot](https://github.com/utrost/Library/issues/47), [manual screen-reader pass](https://github.com/utrost/Library/issues/48) and [listing screenshots](https://github.com/utrost/Library/issues/44). Review the [Snap enablement report](https://github.com/utrost/Library/issues/253) as part of the promotion decision. The [signed RC3 verification](0.5.0-rc.3-verification.md) records the completed checks for that candidate.
+Before Store promotion, certify the exact signed archive, including fresh installs, direct upgrades from 0.3.0 and recovery. Use the same candidate for the [public pilot](https://github.com/utrost/Library/issues/47), [manual screen-reader pass](https://github.com/utrost/Library/issues/48) and [listing screenshots](https://github.com/utrost/Library/issues/44). Review the [Snap enablement report](https://github.com/utrost/Library/issues/253) as part of the promotion decision. The [signed RC3 verification](https://github.com/utrost/Library/blob/aa9e1a1e502290cb869e7f3c81ae850474007f6a/docs/0.5.0-rc.3-verification.md) records the completed checks for that candidate.
 
 ### Historical 0.3 release gates (completed release; retained for context)
 
 The published stable 0.3.0 verification supersedes this pre-release checklist. It is retained as historical planning, not as outstanding 0.4 work:
 
-- Commit the current documentation/test maintenance and close or explicitly retire unique legacy diagnostic coverage gaps; see the [maintenance audit](testing-maintenance-audit-2026-10-20.md).
+- Commit the current documentation/test maintenance and close or explicitly retire unique legacy diagnostic coverage gaps; see the [maintenance audit](https://github.com/utrost/Library/blob/aa9e1a1e502290cb869e7f3c81ae850474007f6a/docs/testing-maintenance-audit-2026-10-20.md).
 - Build, sign and audit one final candidate from committed source. Certify that exact archive on NC33–35 fresh and upgraded installations, with current schema and critical-operation checks across the declared SQLite, MariaDB and PostgreSQL engines.
 - Rehearse current-schema backup/restore and interrupted scan, backfill and queued-operation recovery. Corrected-metadata export remains partial until the complete export feature lands; retain the [full-instance recovery contract](recovery.md).
 - Complete independent first-use and owner acceptance, including keyboard/mobile use, reader availability, account isolation, stale edits, read-only/revoked file access and disposable deletion failures.
 - Repeat the populated-library cold/warm performance baseline, including broad searches and concurrent scanning; refresh public Gutenberg screenshots, listing text and supported limitations.
 - Publish the accepted release assets and verify installation through the App Store. Earlier alpha evidence does not certify a later archive.
 
-These are acceptance gates, not newly discovered implementation defects. The [App Store checklist](app-store-readiness.md) and [human handbook](human-test-handbook.md#current-03-human-cases) retain the operational detail.
+These are acceptance gates, not newly discovered implementation defects. The [App Store checklist](https://github.com/utrost/Library/blob/aa9e1a1e502290cb869e7f3c81ae850474007f6a/docs/app-store-readiness.md) and [human handbook](https://github.com/utrost/Library/blob/aa9e1a1e502290cb869e7f3c81ae850474007f6a/docs/human-test-handbook.md#current-03-human-cases) retain the operational detail.
 
 ## Historical 0.3 development track
 
@@ -92,15 +92,15 @@ These are acceptance gates, not newly discovered implementation defects. The [Ap
 | Reader handoff | Open uses the live Nextcloud file ID or resolves the saved path after external-storage ID changes. Reader links open in a new tab. The developer instance's 27 stale IDs were relinked in place. Scan-time exact-path reconciliation is deployed, including reading-list guards. | Verify full and incremental scans after mount loss/recovery in the disposable matrix; the scan code has passed package checks but still needs this mount-recovery scenario. Existing duplicate rows from earlier scans need separate review. |
 | App Store | A signed alpha.9 candidate passed fresh and upgraded NC33–35 package checks with the Gutenberg fixture. | Complete populated-instance and owner acceptance, refresh listing evidence, then build the final versioned release from a committed tree. |
 
-Current feature behavior: [author management](v0.3-author-management.md), [series management](v0.3-series-management.md), alpha.9 verification. Human acceptance cases are in the [test handbook](human-test-handbook.md#current-03-human-cases).
+Current feature behavior: [author management](v0.3-author-management.md), [series management](v0.3-series-management.md), alpha.9 verification. Human acceptance cases are in the [test handbook](https://github.com/utrost/Library/blob/aa9e1a1e502290cb869e7f3c81ae850474007f6a/docs/human-test-handbook.md#current-03-human-cases).
 
-Companion documents: [Product concept](product-concept.md), [User and admin guide](user-guide.md), [UX concept and user stories](ux-concept.md), [Personal top features](personal-top-features.md), [Usefulness and UX feature list](usefulness-and-ux-feature-list.md), [v0.1 technical specification draft](v0.1-technical-spec.md), [Metadata storage and Nextcloud integration](metadata-storage.md), [Reader compatibility](reader-compatibility.md), [Scale pilot guide](scale-pilot.md)
+Companion documents: [Product concept](product-concept.md), [User and admin guide](user-guide.md), [UX concept and user stories](ux-concept.md), [Personal top features](https://github.com/utrost/Library/blob/aa9e1a1e502290cb869e7f3c81ae850474007f6a/docs/personal-top-features.md), [Usefulness and UX feature list](usefulness-and-ux-feature-list.md), [v0.1 technical specification draft](v0.1-technical-spec.md), [Metadata storage and Nextcloud integration](metadata-storage.md), [Reader compatibility](reader-compatibility.md), [Scale pilot guide](https://github.com/utrost/Library/blob/aa9e1a1e502290cb869e7f3c81ae850474007f6a/docs/scale-pilot.md)
 
 ## Measured performance work — 2026-09-27
 
 Alpha.22 implementation and limits: measured fixes. Alpha.23 adds bounded scan pages, additional batching, covering indexes for direct page jumps, and administrator thumbnail quotas/retention. See alpha.23 verification. Alpha.24 reduces duplicate SQL and catalogue translation CPU; see developer NC34 measurements.
 
-Baseline and rerun instructions: 84k-book audit, [benchmark runbook](performance-benchmarking.md).
+Baseline and rerun instructions: 84k-book audit, [benchmark runbook](https://github.com/utrost/Library/blob/aa9e1a1e502290cb869e7f3c81ae850474007f6a/docs/performance-benchmarking.md).
 
 - [x] Measure real HTTP/SQL, browser surfaces, scans, jobs and disposable standard processes; retain reusable scripts and evidence.
 - [x] P0: recover stale scan workers so daily scans cannot defer indefinitely; fix author-facet uniqueness collisions in maintenance/scanning.
@@ -584,21 +584,6 @@ The [author management concept](v0.3-author-management.md) is implemented throug
 - Article-level indexing.
 - Page-level search.
 
-## Personal top features, 2026-09-07
-
-the maintainer's current personal top features are scoped in [Personal top features](personal-top-features.md). This list shifts the next product direction from mostly release hardening toward daily-library usefulness: finish multi-root confidence, add starring/bookmarking, record last read/opened activity, search descriptions, add custom per-publication status, and model subjects and classifications. Multi-root confidence, starring/bookmarking, Library-tracked last-opened activity, description search, Library-native workflow status and Library-native subjects/classifications have landed; the next personal-library priority returns to release polish around metadata review, discovery pages and onboarding.
-
-Recommended order from that scope:
-
-1. **P0 — finish multi-root confidence.** Landed: `npm run smoke:multi-root` now proves two temporary roots, shelf filters, duplicate-card absence and scoped scan isolation. Remaining polish is stronger first-run/overlap guidance.
-2. **P1 — starring/bookmarking.** Landed: Library-native star state is visible, filterable and portable.
-3. **P2 — last opened.** Landed for last-opened activity: Library **Open** clicks update `last_opened_at` before redirecting to `/f/{fileId}`; true page-position history stays deferred to reader integrations.
-4. **P3 — search with description. Landed.** Library-native descriptions are editable on item details, included in database-backed catalogue search, and carried through corrected-metadata export/import while staying out of compact card defaults.
-5. **P4 — custom status per publication. Landed.** Library-native workflow status is editable on item details, filterable with a dedicated `workflowStatus` catalogue filter, visible inside card **Details**, and carried through corrected-metadata export/import without overloading operational scan status or Nextcloud tags.
-6. **P5 — subjects and classifications. Landed.** Multi-value Library-native subjects and classifications are editable on item details, filterable with dedicated catalogue filters, visible inside card **Details**, and carried through corrected-metadata export/import separate from Nextcloud tags.
-
-Feedback: Nextcloud tags are useful as cross-app labels, but stars, Library-owned reading activity, workflow status, and subjects/classifications should become canonical Library-native fields when they affect catalogue UX, filters, export/import or external metadata-tool handoff.
-
 ## Prioritized v0.1 gap stack after the 1k real-corpus pilot
 
 Historical pilot priorities. Current implemented behavior and remaining gates are recorded in the active 0.3 track above; complete Library export/restore is now a 0.4 target.
@@ -623,7 +608,7 @@ Immediate implementation stance: use the cleaner extractor boundary to support c
 
 Historical v0.1 slice descriptions below. The certificate and signed development packages now exist; 0.3 is the first planned Store release. Use [Remaining 0.3 release gates](#remaining-03-release-gates) for current acceptance.
 
-The App Store readiness plan lives in [App Store readiness roadmap](app-store-readiness.md). This track is separate from product expansion: it prepares Library for a signed Nextcloud App Store release while preserving the current Nextcloud 33–35 compatibility claim.
+The App Store readiness plan lives in [App Store readiness roadmap](https://github.com/utrost/Library/blob/aa9e1a1e502290cb869e7f3c81ae850474007f6a/docs/app-store-readiness.md). This track is separate from product expansion: it prepares Library for a signed Nextcloud App Store release while preserving the current Nextcloud 33–35 compatibility claim.
 
 Immediate slices:
 
@@ -681,7 +666,7 @@ The import-health review/probe cut remains landed background for the release reh
 
 ### Immediate next implementation slice
 
-Current 0.3 sequence: collect human feedback on alpha.34 browsing and editing workflows using the [test handbook](human-test-handbook.md#current-03-human-cases); complete populated-library architecture checks; resolve any release-blocking defects; refresh App Store assets; build, sign and audit one exact 0.3 archive from a committed tree; and run fresh and upgraded NC33–35 package checks for that archive with the 40 English Gutenberg books before owner acceptance. The signed alpha.9 candidate passed fresh and upgraded NC33–35 checks with the 40 English Gutenberg books; the 0.2 beta.3 signature and matrix remain a separate historical baseline.
+Current 0.3 sequence: collect human feedback on alpha.34 browsing and editing workflows using the [test handbook](https://github.com/utrost/Library/blob/aa9e1a1e502290cb869e7f3c81ae850474007f6a/docs/human-test-handbook.md#current-03-human-cases); complete populated-library architecture checks; resolve any release-blocking defects; refresh App Store assets; build, sign and audit one exact 0.3 archive from a committed tree; and run fresh and upgraded NC33–35 package checks for that archive with the 40 English Gutenberg books before owner acceptance. The signed alpha.9 candidate passed fresh and upgraded NC33–35 checks with the 40 English Gutenberg books; the 0.2 beta.3 signature and matrix remain a separate historical baseline.
 
 Historical alpha acceptance plan (retained for context):
 

@@ -69,7 +69,7 @@ Use the normal Nextcloud backup procedure for the database, configuration, custo
 
 ## Why is the catalogue slow?
 
-First confirm that scanning is complete and background jobs are healthy. Avoid loading hundreds of cards per page; the default bounded page size is intended for normal browsing. High-cardinality publisher, tag, classification and folder controls use remote suggestions instead of eager full lists. Administrators diagnosing a development or release candidate can run the repository's `npm run smoke:catalogue-performance` gate against a test instance; its fast-path target defaults to one second.
+First confirm that scanning is complete and background jobs are healthy. Avoid loading hundreds of cards per page; the default bounded page size is intended for normal browsing. High-cardinality publisher, tag, classification and folder controls use remote suggestions instead of eager full lists.
 
 ## How do I report a useful problem?
 

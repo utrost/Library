@@ -1,6 +1,6 @@
 # Curation and Nextcloud integration — alpha.6 source contract
 
-Status: installed development build, 2026-11-08. The installed development checkpoint is **0.4.0-alpha.6**, and the Store release remains **0.3.0**. Focused signed-package checks do not constitute release certification. See [implementation status](0.4-implementation-status.md) for outstanding acceptance.
+Status: installed development build, 2026-11-08. The installed development checkpoint is **0.4.0-alpha.6**, and the Store release remains **0.3.0**. Focused signed-package checks do not constitute release certification. See [implementation status](https://github.com/utrost/Library/blob/aa9e1a1e502290cb869e7f3c81ae850474007f6a/docs/0.4-implementation-status.md) for outstanding acceptance.
 
 ## Review and organise
 
@@ -67,7 +67,7 @@ A preview expires after 15 minutes. Apply revalidates source file ID, etag, meta
 
 Up to five original/candidate pairs are retained per account (at most 1.25 GiB). Successful/resolved backups last seven days and can be downloaded or explicitly removed. An unresolved writing/recovery state retains its original; deletion is blocked until resolved. Download the original for manual recovery when the current source cannot safely be identified. Conditional Restore original requires the expected written bytes and never silently replaces a newer file. Library's account-cleanup handler removes its recovery storage and leaves Files contents alone. Nextcloud's account-deletion process controls removal of the account's Files.
 
-Disposable EPUB round-trip, stale/replaced-source, competing-lock and injected receipt-failure recovery checks have passed on local fixture storage; see the [verification record](curation-alpha6-verification.md). Focused exact signed-package checks and developer deployment are recorded there. Remote/encrypted source writes remain refused; broader reader and release acceptance are still open.
+Disposable EPUB round-trip, stale/replaced-source, competing-lock and injected receipt-failure recovery checks have passed on local fixture storage; see the [verification record](https://github.com/utrost/Library/blob/aa9e1a1e502290cb869e7f3c81ae850474007f6a/docs/curation-alpha6-verification.md). Focused exact signed-package checks and developer deployment are recorded there. Remote/encrypted source writes remain refused; broader reader and release acceptance are still open.
 
 ## Nextcloud integrations
 
@@ -84,7 +84,7 @@ All new application controls have English/German strings. New Arabic translation
 
 ## Upgrade and rollback
 
-`Version000400Date20261108100000` adds curation/history/note/inbox/write-back/archive tables, genre ancestry and indexes. It adds nullable unavailable titles and nullable book/file references for imported unavailable list entries. The XML reference is updated. Focused populated source-upgrade, physical-schema and idempotent migration checks have run on disposable installations; see the [environment matrix](curation-alpha6-verification.md). These checks do not certify an exact signed release archive.
+`Version000400Date20261108100000` adds curation/history/note/inbox/write-back/archive tables, genre ancestry and indexes. It adds nullable unavailable titles and nullable book/file references for imported unavailable list entries. The XML reference is updated. Focused populated source-upgrade, physical-schema and idempotent migration checks have run on disposable installations; see the [environment matrix](https://github.com/utrost/Library/blob/aa9e1a1e502290cb869e7f3c81ae850474007f6a/docs/curation-alpha6-verification.md). These checks do not certify an exact signed release archive.
 
 Back up the database, appdata and Files before installing a candidate. Nextcloud app downgrades are not a rollback strategy. A rollback restores the pre-upgrade database and appdata with the matching old package. Explicit EPUB writes additionally require retained originals or Files backup; restoring only the database cannot undo file bytes. No migration rollback removes new personal data automatically.
 

@@ -2,7 +2,7 @@
 
 Installed development alpha.5, 2026-11-07. No new migration, full CI, GitHub Actions,
 App Store publication or full release certification. This candidate also includes
-[the previously verified bulk refinements](bulk-metadata-lookup-refinements.md).
+[the previously verified bulk refinements](https://github.com/utrost/Library/blob/aa9e1a1e502290cb869e7f3c81ae850474007f6a/docs/bulk-metadata-lookup-refinements.md).
 
 ## Contract
 
@@ -31,28 +31,6 @@ permanent copies beyond permitted caching. Google text lookup remains unchanged;
 provider-wide policy acceptance is tracked separately in #181. Open Library cover
 endpoint behavior follows its [Covers API documentation](https://openlibrary.org/dev/docs/api/covers).
 See also [Google API terms](https://developers.google.com/terms).
-
-## Focused evidence
-
-- Injected provider fixtures, without public network requests: mixed manual/provider
-  Save, conditional Undo, owner isolation, changed/duplicate approvals, identifier
-  subsets, cover replacement and restoration, expiry, redirects, malformed/oversized
-  images, stale downloads, and receipt-write rollback on SQLite.
-- Disposable NC34 SQLite and MariaDB integration and provider fault fixtures.
-- Component checks for normalized staging, no automatic cover requests or approval,
-  private preview retrieval and failures; translation/build/module closure checks.
-- Playwright single-book and batch comparison, Save/Discard, Apply/Undo, private
-  images and original-byte restoration on desktop Chromium, desktop Firefox and
-  mobile Chromium. Light/dark screenshots inspected; no horizontal overflow or
-  page errors in these journeys. Backend/provider evidence is deterministic; this
-  does not certify real-provider availability or screen-reader operation.
-
-Reproduce with `tests/php/lookup_editor_cover_integration.php` on a disposable
-instance, reseeding before each browser project. Its local fixture JSON is supplied
-through `PW_EDITOR_FIXTURE` to `tests/gui/metadata/lookup-editor-cover.spec.ts`.
-Existing bulk-review regression uses `tests/gui/metadata/bulk-lookup.spec.ts`.
-`smoke-lookup-upgrade.sh` checks a populated signed alpha.4 → alpha.5 MariaDB upgrade,
-including existing books, lists, Files-backed grants and saved lookup jobs.
 
 ## Installed checkpoint
 
