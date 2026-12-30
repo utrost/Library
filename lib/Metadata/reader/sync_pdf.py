@@ -223,7 +223,7 @@ def update_classifications(doc, descriptions, values, genres=False, scheme=None)
     return sorted(before), sorted(values)
 
 
-def review(path, fields, inspect=False, subject_delta=None, subject_policy=None, catalogue_wins=False):
+def review(path, fields, inspect=False, subject_delta=None, subject_policy=None, catalogue_wins=False, sync_info=False):
     with (ComparisonReader(io.FileIO(path, "rb")) if inspect else open(path, "r+b")) as stream:
         size = os.fstat(stream.fileno()).st_size
         if size > LIMIT + GROWTH:
@@ -240,7 +240,18 @@ def review(path, fields, inspect=False, subject_delta=None, subject_policy=None,
             if key not in standard:
                 continue
             existing = info.get(prop)
-            if existing and not before[key]:
+            if sync_info:
+                if existing is not None:
+                    existing = existing.get_object()
+                    if not isinstance(existing, str):
+                        error = ValueError("complex_metadata")
+                        error.field = key
+                        raise error
+                # The review names a representation that actually needs a change.
+                # Either one can already match, including an intentional clear.
+                if before[key] == after[key] and str(existing or "") != "; ".join(after[key]):
+                    before[key] = [str(existing)] if existing else []
+            elif existing and not before[key]:
                 before[key] = [str(existing)]
             elif existing and str(existing) != "; ".join(before[key]):
                 error = ValueError("complex_metadata")
@@ -317,7 +328,7 @@ if __name__ == "__main__":
     signal.alarm(900)
     try:
         patch=json.load(sys.stdin)
-        print(json.dumps(review(sys.argv[1],patch["values"],patch.get("inspect",False),patch.get("subjectDelta"),patch.get("subjectPolicy"),patch.get("catalogueWins",False))))
+        print(json.dumps(review(sys.argv[1],patch["values"],patch.get("inspect",False),patch.get("subjectDelta"),patch.get("subjectPolicy"),patch.get("catalogueWins",False),patch.get("syncInfo",False))))
     except Exception as exc:
         reasons={"complex_metadata","protected_pdf","metadata_roundtrip_failed","source_changed","file_limit","metadata_limit"}
         result = {"error": str(exc) if str(exc) in reasons else "unsupported_pdf"}
