@@ -66,7 +66,7 @@ Publish a field-by-format matrix for title, subtitle, credited contributors and 
 | Destination | Required behavior |
 | --- | --- |
 | EPUB | Update the package metadata once per batch of fields, preserve the package identifier and other archive entries, and reopen the stored package to verify. |
-| PDF | Read the relevant Info and XMP representations. Surface disagreements readers can observe. Respect write restrictions on signed, encrypted and interactive-form documents. Keep independent-reader regression fixtures for PDFs with multiple trailers. |
+| PDF | Read the relevant Info and XMP representations. Surface disagreements readers can observe. Catalogue sync can update an unsigned PDF with an empty AcroForm after checking its field list and page widgets. Preserve the form during read-back. Keep encrypted, signed and interactive documents protected. Keep independent-reader regression fixtures for PDFs with multiple trailers. |
 | CBZ | Update supported ComicInfo.xml fields together and preserve page contents and order. Preserve contributor roles. Ask for role mapping when the catalogue credit alone cannot identify the role. |
 | CBR | Detect the actual archive type. Use the original-format writer for supported single-volume, non-solid RAR4/5 archives when the worker has the tools. Show the specific limitation otherwise. Conversion to CBZ remains an explicit operation. |
 

@@ -12,8 +12,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from write_pdf import DC, RDF, SORTER, SHAPES, child, elements, find_property, packet, text, update
 from document import CALIBRE, CALIBRE_SERIES_INDEX, qualified_series_resource
 from pypdf import PdfReader
-from pypdf.generic import (DecodedStreamObject, DictionaryObject, IndirectObject, NameObject,
-                           NumberObject, TextStringObject)
+from pypdf.generic import (ArrayObject, DecodedStreamObject, DictionaryObject, IndirectObject,
+                           NameObject, NumberObject, StreamObject, TextStringObject)
 
 LIMIT = 2 << 30
 GROWTH = 8 << 20
@@ -38,6 +38,46 @@ def original_digest(stream, size, check_signatures):
         digest.update(block)
         size -= len(block)
     return digest.digest()
+
+def form_snapshot(root):
+    """Compare both the form reference and dictionary across the appended revision."""
+    if "/AcroForm" not in root:
+        return None
+    data = io.BytesIO()
+    ref = root.raw_get("/AcroForm")
+    identity = (ref.idnum, ref.generation) if isinstance(ref, IndirectObject) else None
+    root["/AcroForm"].write_to_stream(data)
+    return identity, data.getvalue()
+
+
+def check_catalogue_pdf(reader):
+    if reader.is_encrypted or any(key in reader.root_object for key in ("/Perms", "/DSS")):
+        raise ValueError("protected_pdf")
+    if "/AcroForm" not in reader.root_object:
+        return
+    form = reader.root_object["/AcroForm"]
+    passive_keys = {"/Fields", "/CO", "/DA", "/DR", "/Q", "/NeedAppearances", "/SigFlags"}
+    if (not isinstance(form, DictionaryObject) or isinstance(form, StreamObject)
+            or set(form) - passive_keys or (form and "/Fields" not in form)):
+        raise ValueError("protected_pdf")
+    if "/SigFlags" in form and (not isinstance(form["/SigFlags"], NumberObject) or form["/SigFlags"] != 0):
+        raise ValueError("protected_pdf")
+    for key in ("/Fields", "/CO"):
+        if key in form and (not isinstance(form[key], ArrayObject) or form[key]):
+            raise ValueError("protected_pdf")
+    # Some producers leave widgets attached to pages even when /Fields is empty.
+    for page in reader.pages:
+        if "/Annots" not in page:
+            continue
+        annotations = page["/Annots"]
+        if not isinstance(annotations, ArrayObject):
+            raise ValueError("protected_pdf")
+        for entry in annotations:
+            annotation = entry.get_object()
+            if (not isinstance(annotation, DictionaryObject) or "/Subtype" not in annotation
+                    or annotation["/Subtype"] == "/Widget" or "/FT" in annotation):
+                raise ValueError("protected_pdf")
+
 
 def append_revision(stream, reader, doc, info_values):
     # Keep object references stable across /Prev trailers. Some readers expose
@@ -161,8 +201,7 @@ def review(path, fields, inspect=False, subject_delta=None, subject_policy=None)
             raise ValueError("file_limit")
         digest = original_digest(stream, size, True)
         reader = PdfReader(stream, strict=True)
-        if reader.is_encrypted or any(k in reader.root_object for k in ("/Perms","/AcroForm","/DSS")):
-            raise ValueError("protected_pdf")
+        check_catalogue_pdf(reader)
         doc = packet(reader.root_object)
         standard = {k:v for k,v in fields.items() if k not in EXTRA and k not in CLASSIFICATION_KEYS and k not in ("classifications","genres")}
         before, after = update(doc, {"values":standard, "catalogue":True, "subjectDelta":subject_delta, "subjectPolicy":subject_policy})
@@ -228,9 +267,11 @@ def review(path, fields, inspect=False, subject_delta=None, subject_policy=None)
         if before != after and size > LIMIT:
             raise ValueError("file_limit")
         if not inspect and before != after:
+            original_form = form_snapshot(reader.root_object)
             append_revision(stream,reader,doc,info_values)
             verify = PdfReader(stream,strict=True)
             if (verify.root_object.raw_get("/Pages").idnum != reader.root_object.raw_get("/Pages").idnum
+                or form_snapshot(verify.root_object) != original_form
                 or packet(verify.root_object).documentElement.toxml() != doc.documentElement.toxml()
                 or any((verify.metadata or {}).get(key, "") != value for key, value in info_values.items())
                 or original_digest(stream,size,False) != digest):

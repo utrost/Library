@@ -5,10 +5,13 @@ import re
 import subprocess
 import sys
 
+import pytest
+
 READER = Path(__file__).resolve().parents[1] / "lib/Metadata/reader"
 sys.path.insert(0, str(next(READER.glob("pypdf-*.whl"))))
 from pypdf import PdfReader, PdfWriter
-from pypdf.generic import DecodedStreamObject, NameObject
+from pypdf.generic import (ArrayObject, DecodedStreamObject, DictionaryObject, NameObject,
+                           NullObject, NumberObject, TextStringObject)
 
 
 def sync(path, **fields):
@@ -116,3 +119,85 @@ def test_encrypted_pdf_is_rejected_without_writing(tmp_path):
     assert result.returncode != 0
     assert json.loads(result.stdout) == {"error": "protected_pdf"}
     assert path.read_bytes() == original
+
+
+def form_pdf(path, form, *, indirect=True, annotations=(), root_entries=None):
+    writer = PdfWriter()
+    page = writer.add_blank_page(80, 90)
+    if "/Fields" in form:
+        form[NameObject("/Fields")] = writer._add_object(form["/Fields"])
+    writer.root_object[NameObject("/AcroForm")] = writer._add_object(form) if indirect else form
+    if annotations:
+        page[NameObject("/Annots")] = ArrayObject([writer._add_object(a) for a in annotations])
+    if root_entries:
+        writer.root_object.update(root_entries)
+    writer.write(path)
+
+
+@pytest.mark.parametrize("indirect", [True, False])
+def test_unsigned_empty_form_survives_write_and_repeat(tmp_path, indirect):
+    path = tmp_path / "empty-form.pdf"
+    form = DictionaryObject({NameObject("/Fields"): ArrayObject(), NameObject("/DA"): TextStringObject("/F1 9 Tf")})
+    link = DictionaryObject({NameObject("/Subtype"): NameObject("/Link")})
+    form_pdf(path, form, indirect=indirect, annotations=[link])
+    original = path.read_bytes()
+    source = PdfReader(path, strict=True)
+    ref = source.root_object.raw_get("/AcroForm")
+    assert sync(path, authors=["Current author"])["modified"]
+    updated = path.read_bytes()
+    assert updated.startswith(original)
+    pdf = PdfReader(path, strict=True)
+    assert pdf.root_object["/AcroForm"]["/Fields"] == []
+    assert pdf.root_object["/AcroForm"]["/DA"] == "/F1 9 Tf"
+    if indirect:
+        assert pdf.root_object.raw_get("/AcroForm").idnum == ref.idnum
+    assert pdf.pages[0]["/Annots"][0].get_object()["/Subtype"] == "/Link"
+    assert subprocess.check_output(["exiftool", "-s3", "-PDF:Author", str(path)], text=True).strip() == "Current author"
+    assert not sync(path, authors=["Current author"])["modified"]
+    assert path.read_bytes() == updated
+
+
+def test_empty_form_dictionary(tmp_path):
+    path = tmp_path / "empty-dictionary.pdf"
+    form_pdf(path, DictionaryObject())
+    assert sync(path, authors=["First author"])["modified"]
+    assert PdfReader(path, strict=True).root_object["/AcroForm"] == {}
+
+
+@pytest.mark.parametrize("form_entry,widget,root_key", [
+    (("/Fields", ArrayObject([DictionaryObject()])), False, None),
+    (("/Fields", NullObject()), False, None),
+    (("/XFA", TextStringObject("fixture")), False, None),
+    (("/SigFlags", NumberObject(1)), False, None),
+    (("/CO", ArrayObject([DictionaryObject()])), False, None),
+    (None, True, None),
+    (None, False, "/Perms"),
+    (None, False, "/DSS"),
+])
+def test_active_or_ambiguous_forms_stay_protected(tmp_path, form_entry, widget, root_key):
+    path = tmp_path / "protected-form.pdf"
+    form = DictionaryObject({NameObject("/Fields"): ArrayObject()})
+    if form_entry:
+        key, value = form_entry
+        form[NameObject(key)] = value
+    annotations = [DictionaryObject({NameObject("/Subtype"): NameObject("/Widget")})] if widget else []
+    form_pdf(path, form, annotations=annotations,
+             root_entries={NameObject(root_key): DictionaryObject()} if root_key else {})
+    original = path.read_bytes()
+    result = subprocess.run([sys.executable, "-I", "-B", str(READER / "sync_pdf.py"), str(path)],
+                            input=json.dumps({"values": {"authors": ["New"]}}), capture_output=True, text=True)
+    assert result.returncode != 0
+    assert json.loads(result.stdout) == {"error": "protected_pdf"}
+    assert path.read_bytes() == original
+
+
+def test_signature_in_an_earlier_revision_stays_protected(tmp_path):
+    path = tmp_path / "signature-marker.pdf"
+    form_pdf(path, DictionaryObject({NameObject("/Fields"): ArrayObject()}))
+    with path.open("ab") as stream:
+        stream.write(b"\n% previous signature /ByteRange [0 100 200 300]\n")
+    original = path.read_bytes()
+    result = subprocess.run([sys.executable, "-I", "-B", str(READER / "sync_pdf.py"), str(path)],
+                            input=json.dumps({"values": {"authors": ["New"]}}), capture_output=True, text=True)
+    assert json.loads(result.stdout) == {"error": "protected_pdf"}
+    assert result.returncode != 0 and path.read_bytes() == original
