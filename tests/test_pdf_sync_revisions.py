@@ -143,7 +143,8 @@ def test_unsigned_empty_form_survives_write_and_repeat(tmp_path, indirect):
     original = path.read_bytes()
     source = PdfReader(path, strict=True)
     ref = source.root_object.raw_get("/AcroForm")
-    assert sync(path, authors=["Current author"])["modified"]
+    first = sync(path, authors=["Current author"])
+    assert first["modified"]
     updated = path.read_bytes()
     assert updated.startswith(original)
     pdf = PdfReader(path, strict=True)
@@ -152,15 +153,18 @@ def test_unsigned_empty_form_survives_write_and_repeat(tmp_path, indirect):
     if indirect:
         assert pdf.root_object.raw_get("/AcroForm").idnum == ref.idnum
     assert pdf.pages[0]["/Annots"][0].get_object()["/Subtype"] == "/Link"
-    assert subprocess.check_output(["exiftool", "-s3", "-PDF:Author", str(path)], text=True).strip() == "Current author"
-    assert not sync(path, authors=["Current author"])["modified"]
+    author = subprocess.check_output(["exiftool", "-s3", "-PDF:Author", str(path)], text=True)
+    assert author.strip() == "Current author"
+    repeat = sync(path, authors=["Current author"])
+    assert not repeat["modified"]
     assert path.read_bytes() == updated
 
 
 def test_empty_form_dictionary(tmp_path):
     path = tmp_path / "empty-dictionary.pdf"
     form_pdf(path, DictionaryObject())
-    assert sync(path, authors=["First author"])["modified"]
+    first = sync(path, authors=["First author"])
+    assert first["modified"]
     assert PdfReader(path, strict=True).root_object["/AcroForm"] == {}
 
 
