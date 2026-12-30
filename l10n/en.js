@@ -1,6 +1,7 @@
 OC.L10N.register(
     "library",
     {
+        "Manage {subject}": "Manage {subject}",
         "Set the scan frequency on each shelf.": "Set the scan frequency on each shelf.",
         "Write eligible edits (existing workflows)": "Write eligible edits (existing workflows)",
         "Catalogue only (existing workflows)": "Catalogue only (existing workflows)",

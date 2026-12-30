@@ -377,21 +377,23 @@ class PageController extends Controller {
                 + ['mayEdit' => true], 200, $headers);
         }
         $hierarchy = \OCP\Server::get(\OCA\Library\Service\SubjectHierarchy::class);
-        if ($hierarchy->indexed($uid)) {
+        $indexed = $hierarchy->indexed($uid);
+        if ($indexed || $focus !== '') {
             $topicId = (int)$this->request->getParam('topicId',0);
             if ($topicId > 0) $focus = $hierarchy->label($uid,$topicId) ?? $focus;
             $id = $focus === '' ? null : $hierarchy->id($uid,$topics->canonical($uid,$focus));
-            $result = $focus === '' || $term !== ''
+            $result = $focus === ''
                 ? $catalogue->subjectDirectory($uid,$filters,$term,$offset,sort: $sort)
                 : ['subjects'=>[], 'nextOffset'=>null,'order'=>'name'];
             $branchOffset = max(0,(int)$this->request->getParam('branchOffset',0));
             $parentOffset = max(0,(int)$this->request->getParam('parentOffset',0));
-            $level = $id !== null || $focus === '' ? $hierarchy->page($uid,$id,false,$branchOffset,$term,$descending) : [];
-            $up = $id === null ? [] : $hierarchy->page($uid,$id,true,$parentOffset);
-            if ($topics->hasMappedNodes($uid)) {
+            if (!$indexed || $topics->hasMappedNodes($uid)) {
                 $focus = $topics->canonical($uid,$focus);
                 $level = $topics->mappedPage($uid,$focus === '' ? null : $focus,false,$branchOffset,$term,$descending);
                 $up = $focus === '' ? [] : $topics->mappedPage($uid,$focus,true,$parentOffset);
+            } else {
+                $level = $id !== null || $focus === '' ? $hierarchy->page($uid,$id,false,$branchOffset,$term,$descending) : [];
+                $up = $id === null ? [] : $hierarchy->page($uid,$id,true,$parentOffset);
             }
             $counts = $catalogue->subjectCounts($uid,$filters,array_unique(array_column(array_slice($level,0,40),'label')));
             $unscoped = !array_filter(array_diff_key($filters,array_flip(['view','sort','searchScope'])));
@@ -406,24 +408,20 @@ class PageController extends Controller {
             }
             unset($row);
             return new JSONResponse($result + [
-                'hasRelationships'=>$hierarchy->hasRelationships($uid), 'focus'=>$focus, 'topicId'=>$id, 'caption'=>$id === null ? null : $hierarchy->caption($uid,$id), 'branch'=>$branch,
+                'focusRecorded'=>$focus !== '' && $catalogue->recordedSubjectLabels($uid,[$focus]) !== [],
+                'hasRelationships'=>$indexed ? $hierarchy->hasRelationships($uid) : (bool)$topics->graph($uid), 'focus'=>$focus, 'topicId'=>$id, 'caption'=>$id === null ? null : $hierarchy->caption($uid,$id), 'branch'=>$branch,
                 'nextBranch'=>count($level)>40 ? $branchOffset+40 : null,
                 'nextParents'=>count($up)>40 ? $parentOffset+40 : null,
                 'parents'=>array_column(array_slice($up,0,40),'label'), 'children'=>array_column($branch,'label'),
-                'mayEdit'=>true, 'sharedShelves'=>$filters['folder'] === '' && $filters['shelf'] === '' ? $this->sharedShelves($uid) : [],
+                'mayEdit'=>true, 'sharedShelves'=>$focus === '' && $filters['folder'] === '' && $filters['shelf'] === '' ? $this->sharedShelves($uid) : [],
             ],200,$headers);
         }
         $result = $catalogue->subjectDirectory($uid,$filters,$term,$offset,sort: $sort);
         $edges = $topics->graph($uid);
-        $parents = [];
-        $children = [];
         $parentNames = [];
-        $focusKey = mb_strtolower($focus);
         foreach ($edges as $edge) {
             $key = mb_strtolower($edge['parent']);
             $parentNames[$key] = $edge['parent'];
-            if (mb_strtolower($edge['child']) === $focusKey) $parents[] = $edge['parent'];
-            if ($key === $focusKey && ($term === '' || mb_stripos($edge['child'], $term) !== false)) $children[] = $edge['child'];
         }
         $rows = [];
         foreach ($result['subjects'] as $entry) $rows[mb_strtolower($entry['label'])] = $entry;
@@ -431,12 +429,12 @@ class PageController extends Controller {
         if ($offset === 0) $branches = array_values(array_unique([...$branches, ...array_keys($parentNames)]));
         $countLabels = [];
         foreach ($branches as $key) {
-            if (isset($parentNames[$key]) && ($focus === '' || isset($rows[$key]))
+            if (isset($parentNames[$key])
                 && ($term === '' || isset($rows[$key]) || mb_stripos($parentNames[$key], $term) !== false)) {
                 $countLabels[] = $parentNames[$key];
             }
         }
-        $counts = $catalogue->subjectCounts($uid, $filters, array_unique([...array_slice($countLabels, 0, 40), ...array_slice($children, 0, 40)]));
+        $counts = $catalogue->subjectCounts($uid, $filters, array_slice($countLabels, 0, 40));
         foreach ($counts as $label => $count) {
             $label = (string)$label;
             $key = mb_strtolower($label);
@@ -448,7 +446,7 @@ class PageController extends Controller {
             else ksort($rows, SORT_STRING);
         }
         $result['subjects'] = array_values($rows);
-        return new JSONResponse($result + ['hasRelationships' => (bool)$edges, 'parents' => $parents, 'children' => $children, 'mayEdit' => true,
+        return new JSONResponse($result + ['hasRelationships' => (bool)$edges, 'parents' => [], 'children' => [], 'mayEdit' => true,
             'sharedShelves' => $filters['folder'] === '' && $filters['shelf'] === '' ? $this->sharedShelves($uid) : []], 200, $headers);
     }
 
