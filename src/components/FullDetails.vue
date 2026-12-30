@@ -40,6 +40,7 @@ const lookupTrigger = ref(null)
 const lookupPanel = ref(null)
 const lookupNotice = ref(null)
 const lookupStatus = ref(null)
+const titleInput = ref(null)
 async function toggleLookup() {
   lookupOpen.value = !lookupOpen.value
   await nextTick()
@@ -612,7 +613,13 @@ async function load({ silent = false } = {}) {
     applyRedirectFeedback()
     return true
   } catch (cause) { error.value = cause.message || t('library', 'Publication details could not be loaded.') }
-  finally { loading.value = false }
+  finally {
+    loading.value = false
+    if (!silent && editingDetails.value && !lookupOpen.value) {
+      await nextTick()
+      titleInput.value?.scrollIntoView?.({ block: 'center' })
+    }
+  }
 }
 
 async function post(url, values = {}, file = null, { reload = true } = {}) {
@@ -973,7 +980,7 @@ onBeforeUnmount(() => { window.removeEventListener('beforeunload', warnUnsaved);
           <h2 id="library-full-details-metadata">{{ t('library', 'Book details') }}</h2>
           <form id="library-full-details-metadata-form" @submit.prevent="saveMetadata('catalogue', undefined, $event.submitter?.value === 'catalogue-only')">
             <div class="library-full-details-fields">
-              <label>{{ t('library', 'Title') }}<input v-model="draft.title" required></label>
+              <label>{{ t('library', 'Title') }}<input ref="titleInput" v-model="draft.title" required></label>
               <label>{{ t('library', 'Subtitle') }}<input v-model="draft.subtitle"></label>
               <div class="library-identity-panel library-full-details-wide" @keydown.enter="keepIdentityInputInDraft">
                 <section class="library-identity-row" aria-labelledby="library-full-details-authors-heading">
