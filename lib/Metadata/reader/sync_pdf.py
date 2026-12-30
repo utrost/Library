@@ -223,6 +223,14 @@ def update_classifications(doc, descriptions, values, genres=False, scheme=None)
     return sorted(before), sorted(values)
 
 
+def replace_literal(node, value):
+    for part in list(node.childNodes):
+        if part.nodeType in (part.TEXT_NODE, part.CDATA_SECTION_NODE):
+            node.removeChild(part)
+    if value:
+        node.appendChild(node.ownerDocument.createTextNode(value))
+
+
 def review(path, fields, inspect=False, subject_delta=None, subject_policy=None, catalogue_wins=False, sync_info=False):
     with (ComparisonReader(io.FileIO(path, "rb")) if inspect else open(path, "r+b")) as stream:
         size = os.fstat(stream.fileno()).st_size
@@ -286,17 +294,13 @@ def review(path, fields, inspect=False, subject_delta=None, subject_policy=None,
                     before[key] = [current] if current else []
                     after[key] = fields[key]
                     if before[key] != after[key]:
-                        for part in list(value.childNodes):
-                            if part.nodeType in (part.TEXT_NODE, part.CDATA_SECTION_NODE):
-                                value.removeChild(part)
-                        if fields[key]:
-                            value.appendChild(doc.createTextNode(fields[key][0]))
+                        replace_literal(value, fields[key][0] if fields[key] else "")
                     continue
             if key == "seriesNumber":
+                positions = [node] if node is not None else []
                 calibre = find_property(descriptions, CALIBRE, "series_index")
                 if calibre is not None:
-                    if node is not None:
-                        raise ValueError("complex_metadata")
+                    positions.append(calibre)
                     ns, name, node = CALIBRE, "calibre:series_index", calibre
                 resources = [
                     resource for desc in descriptions for prop in elements(desc, CALIBRE, "series")
@@ -306,11 +310,24 @@ def review(path, fields, inspect=False, subject_delta=None, subject_policy=None,
                     raise ValueError("complex_metadata")
                 if resources:
                     qualified = find_property(resources, CALIBRE_SERIES_INDEX, "series_index")
-                    if qualified is not None and node is not None:
-                        raise ValueError("complex_metadata")
+                    if qualified is not None:
+                        positions.append(qualified)
                     if node is None:
                         parent = resources[0]
                         ns, name, node = CALIBRE_SERIES_INDEX, "si:series_index", qualified
+                if len(positions) > 1:
+                    if not catalogue_wins or any(elements(pos) or any(
+                        attr.namespaceURI == RDF for attr in pos.attributes.values()
+                    ) for pos in positions):
+                        raise ValueError("complex_metadata")
+                    before[key] = list(dict.fromkeys(text(pos) for pos in positions))
+                    after[key] = fields[key]
+                    for pos in positions:
+                        if not fields[key]:
+                            pos.parentNode.removeChild(pos)
+                        elif text(pos) != fields[key][0]:
+                            replace_literal(pos, fields[key][0])
+                    continue
             if node is not None and elements(node):
                 raise ValueError("complex_metadata")
             before[key] = [text(node)] if node is not None else []
@@ -318,10 +335,7 @@ def review(path, fields, inspect=False, subject_delta=None, subject_policy=None,
             if before[key] == fields[key]:
                 continue
             if ns == CALIBRE_SERIES_INDEX and node is not None and fields[key]:
-                for child_node in list(node.childNodes):
-                    if child_node.nodeType in (child_node.TEXT_NODE, child_node.CDATA_SECTION_NODE):
-                        node.removeChild(child_node)
-                node.appendChild(doc.createTextNode(fields[key][0]))
+                replace_literal(node, fields[key][0])
                 continue
             if node is not None:
                 node.parentNode.removeChild(node)
