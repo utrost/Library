@@ -9,7 +9,7 @@ const buildDir = 'build/vue'
 const jsDir = 'js'
 const cssDir = 'css'
 const packageVersion = JSON.parse(readFileSync('package.json', 'utf8')).version
-const assetBasename = `${packageVersion.replace(/[^a-zA-Z0-9]+/g, '-')}-imported-credits-v79`
+const assetBasename = `${packageVersion.replace(/[^a-zA-Z0-9]+/g, '-')}-imported-credits-v80`
 const versionedJsAssetName = `library-main-${assetBasename}.mjs`
 const versionedCssAssetName = `library-vue-${assetBasename}.css`
 rmSync(buildDir, { recursive: true, force: true })
@@ -44,6 +44,10 @@ function poolStrings(source) {
   function visit(node) {
     if (!node || typeof node !== 'object') return
     if (node.type === 'CallExpression') node.arguments.forEach(record)
+    if (node.type === 'BinaryExpression' && ['===', '!=='].includes(node.operator)) {
+      record(node.left)
+      record(node.right)
+    }
     // Vue emits arrays of dynamic attribute names for each rendered element.
     if (node.type === 'ArrayExpression') node.elements.forEach(element => { if (element) record(element) })
     if (node.type === 'ObjectProperty' && !node.computed && attributes.has(node.key.name ?? node.key.value)) {
