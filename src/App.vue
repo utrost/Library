@@ -37,6 +37,7 @@ import CatalogueActionScope from './components/CatalogueActionScope.vue'
 import NcContent from '@nextcloud/vue/components/NcContent'
 import MetadataBatchLookup from './components/MetadataBatchLookup.vue'
 import QuickViewLookup from './components/QuickViewLookup.vue'
+import ImportedCreditReview from './components/ImportedCreditReview.vue'
 import AuthorNameQuality from './components/AuthorNameQuality.vue'
 import MetadataQuality from './components/MetadataQuality.vue'
 import CatalogueFilterBuilder from './components/CatalogueFilterBuilder.vue'
@@ -518,6 +519,7 @@ const reviewActive = computed(() => Object.entries(reviewFilterValues).some(([ke
 const reviewCount = computed(() => reviewQueueDefinitions.reduce((total, queue) => total + Number(smartViewCounts.value[queue.countKey] || 0), 0))
 const continueOnly = new URLSearchParams(location.search).get('continue') === '1'
 const statisticsUrl = computed(() => `${catalogueRootUrl.value}?statistics=1`)
+const creditReview = new URLSearchParams(location.search).get('creditReview')
 const authorReview = new URLSearchParams(location.search).get('authorReview') === '1'
 const isQuality = computed(() => catalogueState.surface === 'quality')
 const isStatistics = computed(() => catalogueState.surface === 'statistics')
@@ -2697,6 +2699,7 @@ async function toggleStar(item, event) {
     </div>
     <nav v-if="items.length > 0" class="library-pagination" :aria-label="t('library', 'Review pagination')"><a v-if="pagination.previousUrl" :href="pagination.previousUrl">{{ t('library', 'Previous') }}</a><span v-else class="library-muted">{{ t('library', 'Previous') }}</span><span>{{ t('library', 'Page') }} {{ pagination.page }}<span v-if="pagination.visible > 0"> · {{ pagination.from }}–{{ pagination.to }}</span></span><a v-if="pagination.nextUrl" :href="pagination.nextUrl">{{ t('library', 'Next') }}</a><span v-else class="library-muted">{{ t('library', 'Next') }}</span></nav>
   </section>
+  <ImportedCreditReview v-else-if="isQuality && ['authors','series'].includes(creditReview)" :kind="creditReview" :catalogue-url="catalogueRootUrl" :request-token="requestToken" />
   <AuthorNameQuality v-else-if="isQuality && authorReview" :catalogue-url="catalogueRootUrl" :request-token="requestToken" />
   <MetadataQuality v-else-if="isQuality" :catalogue-url="catalogueRootUrl" :request-token="requestToken" @action="openQualityAction" />
   <LibraryStatistics v-else-if="isStatistics" :catalogue-url="catalogueRootUrl" :home-url="homeUrl" />

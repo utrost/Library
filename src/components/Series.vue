@@ -8,7 +8,7 @@ import ReviewValues from './ReviewValues.vue'
 import { confirmAction } from '../confirm-action.js'
 import { useUnsavedChanges } from '../use-unsaved-changes.js'
 import FormActions from './FormActions.vue'
-import { bookDetailsUrl } from '../details-return.js'
+import { bookDetailsUrl, detailsReturnContext } from '../details-return.js'
 import { onMounted, reactive, ref, nextTick, watch } from 'vue'
 import { generateUrl } from '@nextcloud/router'
 import { t, n } from '@nextcloud/l10n'
@@ -31,6 +31,8 @@ const changeSelection = ref(null)
 const assigning = ref(false), selected = ref([]), targetSearch = ref(''), targets = ref([]), target = ref(''), review = ref(null)
 const history = ref([]), conflicts = ref({ items: [], page: 1, hasNext: false }), conflictPage = ref(1)
 const directory = ref(null), removing = ref(false)
+const returnContext = detailsReturnContext(props.catalogueUrl, location.href)
+const creditReviewUrl = new URL(returnContext.url,location.origin).searchParams.get('creditReview') === 'series' ? returnContext.url : null
 function directoryUrl() { const url = new URL(location.href); url.searchParams.delete('seriesId'); for (const key of ['bookPage', 'bookSearch', 'bookDraft', 'bookSort', 'bookView']) url.searchParams.delete(key); url.hash = ''; return url.pathname + url.search }
 const draft = reactive({ name: '', description: '' })
 useUnsavedChanges(() => editing.value && (draft.name !== (data.value?.series?.display_name || '') || draft.description !== (data.value?.series?.description || '')))
@@ -141,7 +143,8 @@ defineExpose({
 </script>
 <template>
   <section class="library-series" :aria-busy="busy" aria-labelledby="library-series-heading">
-    <a v-if="selectedId" :href="directoryUrl()">{{ t('library', 'All series') }}</a>
+    <a v-if="creditReviewUrl && selectedId" :href="creditReviewUrl">{{ t('library','Back to imported credits') }}</a>
+    <a v-else-if="selectedId" :href="directoryUrl()">{{ t('library', 'All series') }}</a>
     <header class="directory-heading"><h1 id="library-series-heading">{{ data?.series?.display_name || t('library', 'Series') }}</h1></header>
     <OperationStatus :loading="busy" :error="error" :message="notice" @retry="load(page)" />
     <DirectoryChangeActions v-if="changeSelection" field="series" :selection="changeSelection" :request-token="requestToken" :disabled="busy" />
@@ -164,6 +167,7 @@ defineExpose({
       </li></ul>
     </details>
     <template v-if="!selectedId">
+      <a :href="catalogueUrl+'?quality=1&creditReview=series'">{{ t('library','Review imported series names') }}</a>
       <DirectoryBrowser ref="directory" kind="series" collection="series" :request="request" :catalogue-url="catalogueUrl" :search-label="t('library', 'Search series')" :search-help="t('library', 'Search any part of the series name.')" :empty-label="t('library', 'No series found yet.')" show-scope :unused-empty-label="t('library', 'No unused series found.')" @loaded="directoryLoaded" @busy="busy = $event">
         <template #actions="{ entry, unused }">
           <button v-if="unused && entry.canRemove" type="button" :disabled="busy || removing || data?.migration.pending || data?.migration.failed" @click="removeUnused(entry)">{{ t('library', 'Remove unused series') }}</button>

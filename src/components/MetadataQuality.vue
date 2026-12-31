@@ -141,6 +141,8 @@ onBeforeUnmount(()=>{ reader?.abort(); mutation?.abort(); auditController?.abort
 <template>
 <main class="quality-dashboard">
   <h2>{{ t('library','Metadata quality') }}</h2>
+  <a :href="catalogueUrl+'?quality=1&creditReview=authors'">{{ t('library','Review imported author credits') }}</a>
+  <a :href="catalogueUrl+'?quality=1&creditReview=series'">{{ t('library','Review imported series names') }}</a>
   <a :href="catalogueUrl+'?quality=1&authorReview=1'">{{ t('library','Suspicious author names') }}</a>
   <form class="quality-scope" @submit.prevent="applyScope">
     <fieldset :disabled="saving || audit"><legend>{{ t('library','Scope') }}</legend>

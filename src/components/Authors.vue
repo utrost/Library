@@ -18,6 +18,7 @@ import { authorNameFix } from '../author-name-fix.js'
 const openOperation = /^#operation-[a-f0-9]{32}$/.test(location.hash)
 const props = defineProps({ requestToken: { type: String, default: '' }, catalogueUrl: { type: String, required: true }, settingsUrl: { type: String, default: '' } })
 const returnContext = detailsReturnContext(props.catalogueUrl, location.href)
+const creditReviewUrl = new URL(returnContext.url,location.origin).searchParams.get('creditReview') === 'authors' ? returnContext.url : null
 const authorReviewUrl = new URL(returnContext.url,location.origin).searchParams.get('authorReview') === '1' ? returnContext.url : null
 const data = ref(null), busy = ref(false), error = ref(''), notice = ref(''), editing = ref(false)
 const selected = ref([]), targetSearch = ref(''), targets = ref([]), target = ref(''), review = ref(null), assigning = ref(false), history = ref([]), tasks = ref([])
@@ -299,7 +300,8 @@ defineExpose({
 <template>
   <AuthorConflicts v-if="showConflicts" :request-token="requestToken" :catalogue-url="catalogueUrl" />
   <section v-else class="library-authors" :aria-busy="busy" aria-labelledby="authors-heading">
-    <a v-if="authorReviewUrl && id" :href="authorReviewUrl">{{ t('library','Back to author review') }}</a>
+    <a v-if="creditReviewUrl && id" :href="creditReviewUrl">{{ t('library','Back to imported credits') }}</a>
+    <a v-else-if="authorReviewUrl && id" :href="authorReviewUrl">{{ t('library','Back to author review') }}</a>
     <a v-else-if="id" :href="directoryUrl()">{{ t('library', 'All authors') }}</a>
     <header class="author-profile-header" :class="{ 'directory-heading': !id }">
       <div v-if="id && data?.author" class="author-portrait">
@@ -344,6 +346,7 @@ defineExpose({
     </section>
     <template v-if="!id">
       <a :href="catalogueUrl+'?quality=1&authorReview=1'">{{ t('library','Suspicious author names') }}</a>
+      <a :href="catalogueUrl+'?quality=1&creditReview=authors'">{{ t('library','Review imported author credits') }}</a>
       <DirectoryBrowser ref="directory" kind="author" collection="authors" :request="request" :catalogue-url="catalogueUrl" :search-label="t('library', 'Search authors')" :search-help="t('library', 'Search any part of the preferred name or sort name, including a surname.')" :empty-label="t('library', 'No authors found.')" surname show-scope @loaded="directoryLoaded" @busy="busy = $event">
         <template #actions="{ entry, unused }">
           <button v-if="unused && Number(entry.book_count) === 0" :disabled="busy || data?.migration.pending || data?.migration.failed" @click="removeUnused(entry)">{{ t('library', 'Remove unused author') }}</button>

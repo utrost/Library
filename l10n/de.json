@@ -1,5 +1,14 @@
 {
     "translations": {
+        "Review imported author credits": "Importierte Autorenangaben prüfen",
+        "Review imported series names": "Importierte Reihennamen prüfen",
+        "The credit contains no letters.": "Die Angabe enthält keine Buchstaben.",
+        "The credit ends in a publication file extension.": "Die Angabe endet mit einer Dateiendung für Publikationen.",
+        "No matching imported credits.": "Keine passenden importierten Angaben.",
+        "Imported credit": "Importierte Angabe",
+        "Show more books": "Weitere Bücher anzeigen",
+        "Review series": "Reihe prüfen",
+        "Back to imported credits": "Zurück zu den importierten Angaben",
         "Does not start with": "Beginnt nicht mit",
         "Ends with": "Endet mit",
         "Is not exactly": "Ist nicht genau",
