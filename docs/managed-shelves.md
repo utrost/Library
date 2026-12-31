@@ -36,14 +36,22 @@ Suppose a two-way shelf uses **Ask me to choose**. The catalogue publisher is **
 
 On a **catalogue → file** shelf, clearing a supported optional field is an edit. For example, clearing the publisher queues a clear in the book when the edit is eligible. A catalogue save confirms the catalogue change immediately. The file result becomes verified after the worker checks the stored destination.
 
-For edits made before enabling outbound sync, open **File updates**, select the books, preview the recorded catalogue replacements and clears, then approve the ready destinations. If a file changed since the preview, compare it again. A verified result covers the approved destinations. Explicit embedded shelf directions write the book itself and ignore external OPFs. Older receipts can still name an OPF from a legacy workflow.
-
-
 On a writable two-way shelf, **Catalogue wins** resolves uncertain field conflicts using the current catalogue value, including an empty value. A later edit to one file field can still update the catalogue. An embedded shelf compares each file independently and uses its verified field history. The default rule is **Ask me to choose**. Changing the rule preserves sync progress.
 
 In **Sync activity**, **Needs a decision** means a field needs a choice, **Waiting to retry** means Library will try again (for example after space becomes available), and **Blocked** means a source or write needs intervention. A conflict rule cannot repair a missing file or make protected metadata writable.
 
-The legacy import and two-way modes shown on unmigrated shelves cover EPUBs, PDFs and standalone OPFs, plus eligible companion OPFs. The fields are title, subtitle, credited authors, series and part number, genres, publisher, publication date, language, description, subjects, identifiers (ISBN, ISSN, ASIN and GGKEY), and classifications including Dewey and Library of Congress. For example, changing a Calibre series position from 2 to 3 updates Details and can rename a book under a `%series_number%` convention. An exclusive OPF can be updated alongside its book. Shared sidecars, conflicting representations and unsupported writes appear for attention. Lists, favourites and reading positions stay in Library.
+The legacy import and two-way modes shown on unmigrated shelves cover EPUBs, PDFs and standalone OPFs, plus eligible companion OPFs. The fields are title, subtitle, credited authors, series and part number, genres, publisher, publication date, language, description, subjects, identifiers (ISBN, ISSN, ASIN and GGKEY), and classifications including Dewey and Library of Congress. For example, changing a Calibre series position from 2 to 3 updates Details and can rename a book under a `%series_number%` convention. In legacy two-way mode, an exclusive OPF can be updated alongside its book. Shared sidecars, conflicting representations and unsupported writes appear for attention. Lists, favourites and reading positions stay in Library.
+
+### Catch up earlier catalogue edits
+
+Use this workflow for edits saved before enabling catalogue-to-file sync. A recorded clear can remove a value from the book, so review the affected fields before approving the write.
+
+1. In the catalogue, select the books and open **Selection actions**. To compare all books matching the **Manually edited** filter, apply that filter, clear any selection and open **Result actions**.
+2. Under **Files**, choose **Compare edited metadata with book files…**, then **Preview catalogue replacements and clears**.
+3. Review the proposed changes and the ready-book count. Choose **Approve writing original files** to queue the reviewed writes.
+4. Check the result for each book. **Already in sync** means the file already held the requested values. If a file is marked **Changed since preview**, compare it again. A successful write means the worker verified the approved fields in the destination.
+
+An explicit embedded shelf writes the book itself. On an unmigrated legacy two-way shelf, a write can also include an eligible companion OPF. A receipt from before migration still identifies the destinations approved at the time.
 
 ## Read the rules shown on a shelf
 

@@ -26,9 +26,9 @@ The original beta.2 migration added nullable columns without rewriting historica
 
 ## Approved catalogue-to-file sync
 
-A frozen selection owns a durable run and one result per item. The background worker stages and hashes the source, verifies the proposed metadata, rechecks access, file identity, catalogue values and revision, then applies the reviewed change under the existing write-back lock. On an explicit embedded shelf the book is the destination. A legacy run can name both a book and a companion OPF. An item succeeds when each approved destination verifies. An excluded destination retains its previous value. Receipts let a restarted worker recognize a completed installation. [Approval examples](managed-shelves.md#resolving-a-field-under-needs-attention)
+A frozen selection owns a durable run and one result per item. The background worker stages and hashes the source, verifies the proposed metadata, rechecks access, file identity, catalogue values and revision, then applies the reviewed change under the existing write-back lock. On an explicit embedded shelf the book is the destination. On an unmigrated legacy two-way shelf, a write can include an eligible companion OPF. Receipts retain the destinations approved for that run after migration. An item succeeds when each approved destination verifies. An excluded destination retains its previous value. Receipts let a restarted worker recognize a completed installation. [Catalogue catch-up steps](managed-shelves.md#catch-up-earlier-catalogue-edits)
 
-| Catalogue field | EPUB package / sidecar OPF | PDF |
+| Catalogue field | EPUB package OPF or eligible legacy sidecar OPF | PDF |
 |---|---|---|
 | Title, ordered authors, publisher, language, description, subjects, publication date | Dublin Core, creators in document order | Dublin Core XMP with ordered creators and dates |
 | Identifiers | Add supported identifiers while retaining the package UID and existing identifiers | Add supported identifiers to XMP and retain existing values |
@@ -37,7 +37,7 @@ A frozen selection owns a durable run and one result per item. The background wo
 
 Dates retain their supplied precision. A printed issue such as `No. 064` stays distinct from collection position `67`. PRISM uses `http://prismstandard.org/namespaces/basic/2.0/` and the Library extension uses `https://github.com/utrost/Library/ns/metadata/1/`. The writer preserves unrelated XML and refuses structures it cannot safely edit.
 
-EPUB inputs are limited to 128 MiB and paired OPFs to 2 MiB. The bulk PDF path accepts inputs up to 2 GiB and reserves up to 8 MiB for appended metadata. A verified result slightly over 2 GiB can still be compared for an unchanged repeat. The staged incremental update preserves the entire PDF input as a byte prefix and reopens the resulting document before applying it. Signed, encrypted and interactive-form PDFs are ineligible.
+EPUB inputs are limited to 128 MiB and eligible legacy companion OPFs to 2 MiB. The bulk PDF path accepts inputs up to 2 GiB and reserves up to 8 MiB for appended metadata. A verified result slightly over 2 GiB can still be compared for an unchanged repeat. The staged incremental update preserves the entire PDF input as a byte prefix and reopens the resulting document before applying it. Signed, encrypted and interactive-form PDFs are ineligible.
 
 The `file_sync_backup_bytes` app setting controls the account budget and `file_sync_min_free_bytes` sets the filesystem reserve. Space checks cover both temporary staging and the appdata originals and candidates. If those share a filesystem, both are charged. A verified successful write releases the private candidate. Originals have seven-day expiry except where needed for unresolved recovery. File-sync receipts and outcomes are owner-scoped. Only the affected file paths are recorded for refresh.
 
@@ -56,7 +56,7 @@ The harness checks embedded re-import, zero-write repeat and SHA-256 restoration
 
 ## Embedded ebook metadata
 
-Normal scans read EPUB package metadata and local OPF sidecars. Filename inference is useful for missing metadata; books with embedded metadata do not require an inference rule.
+An EPUB contains its own OPF package document. Library reads metadata from that document on embedded and legacy shelves. Explicit embedded shelf directions ignore external OPF files. Scans on unmigrated legacy shelves can also read an OPF stored beside the publication. Filename inference supplies missing values.
 
 | Source field | Library field and behaviour |
 | --- | --- |
@@ -70,7 +70,7 @@ Normal scans read EPUB package metadata and local OPF sidecars. Filename inferen
 
 The new series importer also retains the legacy `publication` value for existing browsing. It preserves position text such as `1.0`; it does not invent a position when absent or import an orphan position without a series name. EPUB 3 positions must reference the same collection as the selected series. When both Calibre and EPUB 3 series declarations exist, the existing Calibre preference is retained and its position is used.
 
-Sidecars take precedence over embedded values; a same-basename `.opf` takes precedence over `metadata.opf`. If a sidecar changes the series name, an embedded position for the old series is discarded. If it names the same series and omits a position, the embedded position is retained. Manual Library corrections retain the existing rescan protection and can be compared with refreshed scanner candidates.
+On a shelf that reads external OPFs, sidecar values take precedence over embedded values. Library checks for a same-basename `.opf` first, then for `metadata.opf`. If a sidecar changes the series name, an embedded position for the old series is discarded. If it names the same series and omits a position, the embedded position is retained. Manual Library corrections retain the existing rescan protection and can be compared with refreshed scanner candidates.
 
 Multiple languages, combining repeated descriptions, Calibre custom columns and importing Calibre ratings remain outside this slice. Library personal ratings and notes retain their existing meaning. No database migration or source-file write is required for the series improvement.
 
@@ -246,7 +246,7 @@ Format adapters such as EPUB, PDF and CBZ must map into this general model. EPUB
 
 The first local extraction slice maps EPUB package OPF (`metadata_source=epub-opf`), standalone OPF (`metadata_source=opf`) and basic PDF info dictionary fields (`metadata_source=pdf-info`) into the same `library_items` columns. PDF remains conservatively `other` unless stronger evidence says otherwise.
 
-OPF sidecar precedence is now explicit for primary publication files: Library first looks for a same-basename OPF sidecar such as `Camera_1957_04.pdf` + `Camera_1957_04.opf`, then for folder-level `metadata.opf`. Sidecar metadata is marked `metadata_source=sidecar-opf`; sidecar values override embedded/PDF candidates while still respecting Library's existing user-edit precedence. sidecar OPF files are not indexed as separate catalogue items when they accompany a primary PDF/EPUB/CBZ; rescans clean up stale sidecar OPF catalogue rows by marking the file index row `scan_status=sidecar` and removing scanner-created catalogue items. The conservative exception is that manually edited OPF sidecar items stay visible as standalone records instead of being silently hidden or deleted; a later merge/migration workflow can adopt those corrections into the primary publication item deliberately. standalone OPF files can still be indexed for metadata-only experiments or genuinely OPF-backed records.
+On shelves that still use legacy OPF discovery, a publication such as `Camera_1957_04.pdf` can read from `Camera_1957_04.opf` or the folder’s `metadata.opf`. Sidecar metadata is marked `metadata_source=sidecar-opf`; sidecar values override embedded/PDF candidates while still respecting Library's existing user-edit precedence. Companion OPF files are not indexed as separate catalogue items when they accompany a primary PDF/EPUB/CBZ; rescans clean up stale sidecar OPF catalogue rows by marking the file index row `scan_status=sidecar` and removing scanner-created catalogue items. The conservative exception is that manually edited OPF sidecar items stay visible as standalone records instead of being silently hidden or deleted; a later merge/migration workflow can adopt those corrections into the primary publication item deliberately. In this legacy workflow, standalone OPF files can still be indexed as metadata records.
 
 ## Nextcloud FilesMetadata mirror
 
