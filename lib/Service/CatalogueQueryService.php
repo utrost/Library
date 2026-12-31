@@ -553,31 +553,63 @@ final class CatalogueQueryService {
     }
 
 
-    /** Group visible publications by the preferred publisher before searching or paging. */
+    /** Count the requested page, without joining every book in an unfiltered catalogue. */
     public function publisherDirectory(string $uid, array $filters, string $search, bool $descending, int $page): array {
-        $qb = $this->catalogueFilteredQueryBuilder($uid, $filters);
-        $qb->selectAlias('i.publisher', 'recorded')
-            ->addSelect($qb->createFunction('COUNT(DISTINCT i.id) AS publications'))
-            ->andWhere($qb->expr()->neq('i.publisher', $qb->createNamedParameter('')))
-            ->groupBy('i.publisher');
-        // Aggregate raw credits first so mapping lookups scale with publisher names.
-        $label = 'COALESCE(m.target_value, credits.recorded)';
-        $sql = "SELECT $label AS label, SUM(credits.publications) AS publications FROM (" . $qb->getSQL() . ') credits '
-            . 'LEFT JOIN *PREFIX*library_value_mappings m ON m.user_id=:publisherOwner AND m.field_type=:publisherField AND m.source_value=credits.recorded ';
-        $params = $qb->getParameters() + ['publisherOwner' => $uid, 'publisherField' => 'publisher'];
+        // The owner/publisher index covers candidate discovery. A narrower view first
+        // selects its recorded names, so a small shelf need not walk the whole vocabulary.
+        $scope = array_filter(array_diff_key($filters, array_flip(['sort', 'view'])), static fn($v) => $v !== '' && $v !== []);
+        if ($scope === []) {
+            $names = $this->db->getQueryBuilder();
+            $names->from('library_items', 'i')->where($names->expr()->eq('i.user_id', $names->createNamedParameter($uid)));
+        } else {
+            $names = $this->catalogueFilteredQueryBuilder($uid, $filters);
+        }
+        $names->selectDistinct('i.publisher')->andWhere($names->expr()->neq('i.publisher', $names->createNamedParameter('')));
+        $label = 'COALESCE(m.target_value, credits.publisher)';
+        $sql = "SELECT credits.publisher, $label AS label FROM (" . $names->getSQL() . ') credits '
+            . 'LEFT JOIN *PREFIX*library_value_mappings m ON m.user_id=:publisherOwner AND m.field_type=:publisherField AND m.source_value=credits.publisher ';
+        $params = $names->getParameters() + ['publisherOwner' => $uid, 'publisherField' => 'publisher'];
         if ($search !== '') {
             $sql .= "WHERE LOWER($label) LIKE :publisherTerm ESCAPE '!' ";
             $params['publisherTerm'] = '%' . strtr(mb_strtolower($search), ['!' => '!!', '%' => '!%', '_' => '!_']) . '%';
         }
         $order = $descending ? 'DESC' : 'ASC';
-        $sql .= "GROUP BY $label ORDER BY LOWER($label) $order, $label $order LIMIT 41 OFFSET " . (($page - 1) * 40);
-        $result = $this->db->executeQuery($sql, $params, $qb->getParameterTypes());
+        $result = $this->db->executeQuery($sql . "ORDER BY LOWER($label) $order, $label $order", $params, $names->getParameterTypes());
         try {
-            $rows = $result->fetchAll();
-            return ['rows' => array_slice($rows, 0, 40), 'hasNext' => count($rows) > 40];
+            $groups = [];
+            while ($row = $result->fetch()) $groups[$row['label']][] = $row['publisher'];
         } finally {
             $result->closeCursor();
         }
+
+        $skip = ($page - 1) * 40;
+        $rows = [];
+        foreach (array_chunk($groups, 64, true) as $group) {
+            $counts = [];
+            foreach (array_chunk(array_merge(...array_values($group)), 400) as $credits) {
+                $qb = $this->catalogueFilteredQueryBuilder($uid, $filters);
+                $result = $qb->select('i.publisher')->addSelect($qb->createFunction('COUNT(DISTINCT i.id) AS publications'))
+                    ->andWhere($qb->expr()->in('i.publisher', $qb->createNamedParameter($credits, IQueryBuilder::PARAM_STR_ARRAY)))
+                    ->groupBy('i.publisher')->executeQuery();
+                try {
+                    while ($row = $result->fetch()) $counts[$row['publisher']] = (int)$row['publications'];
+                } finally {
+                    $result->closeCursor();
+                }
+            }
+            foreach ($group as $name => $credits) {
+                $total = 0;
+                foreach ($credits as $credit) $total += $counts[$credit] ?? 0;
+                if ($total === 0) continue;
+                if ($skip > 0) {
+                    $skip--;
+                    continue;
+                }
+                if (count($rows) === 40) return ['rows' => $rows, 'hasNext' => true];
+                $rows[] = ['label' => (string)$name, 'publications' => $total];
+            }
+        }
+        return ['rows' => $rows, 'hasNext' => false];
     }
 
     /** List full publisher credits rather than display prefixes from the suggestion index. */
