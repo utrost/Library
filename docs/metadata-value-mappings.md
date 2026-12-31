@@ -2,6 +2,8 @@
 
 Library retains the source publisher and each source subject on its book. **Publisher and subject names** in the Library navigation groups alternative spellings for browsing. A mapping is private to one Nextcloud account and never writes EPUB, OPF, PDF, CBZ or Nextcloud Files metadata.
 
+Open **Discover → Publishers** to browse preferred names and their publication counts. Search or sort the list, then select a publisher to open its catalogue filter. Browser Back restores your place in the directory. Shared shelves count only readable publications. When a shared count is partial, **Continue counting** checks the next set of books. Catalogue managers can open **Group spellings and translations** or **Merge publishers** directly from the directory.
+
 1. Search existing values with at least three characters.
 2. Enter an exact source value and the preferred label. The preferred label may be an existing value or a new name.
 3. Preview the count and a sample of affected books, then save.

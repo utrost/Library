@@ -3392,7 +3392,9 @@
         "Books on read-only storage": "Bücher auf schreibgeschütztem Speicher",
         "Restore write access to this mount.": "Schreibzugriff auf diesen Speicher wiederherstellen.",
         "Recheck storage": "Speicher erneut prüfen",
-        "Locate the book to finish its pending file update.": "Suche die Buchdatei, um die ausstehende Änderung zu schreiben."
+        "Locate the book to finish its pending file update.": "Suche die Buchdatei, um die ausstehende Änderung zu schreiben.",
+        "Could not load publishers. Try again.": "Verlage konnten nicht geladen werden. Bitte erneut versuchen.",
+        "Shared publisher counts are partial.": "Die Publikationszahlen der freigegebenen Verlage sind noch unvollständig."
     },
     "pluralForm": "nplurals=2; plural=(n != 1);"
 }

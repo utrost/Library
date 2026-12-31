@@ -97,6 +97,49 @@ final class MetadataValueMappingService {
             [$uid, $field, $this->key($field, $selected)]);
         return $this->sourcesForTarget($uid, $field, (string)($rows[0]['target_value'] ?? $selected));
     }
+    /** Count a permission-checked catalogue window. A name can be preferred for one
+     * owner and an alias for another. Both contribute to that name's catalogue filter.
+     * Return readable labels only, with opaque count keys for cross-window joins.
+     */
+    public function sharedPublisherCounts(string $viewer, array $items): array {
+        $groups = $labels = $counts = [];
+        foreach ($items as $item) {
+            $raw = (string)($item['publisher'] ?? '');
+            if ($raw !== '') {
+                $owner = $item['shareOwner'] ?? $viewer;
+                $groups[$owner][$raw] = ($groups[$owner][$raw] ?? 0) + 1;
+            }
+        }
+        $secret = \OCP\Server::get(\OCP\IConfig::class)->getSystemValueString('secret');
+        $key = static fn(string $label): string => hash_hmac('sha256', $viewer . "\0" . $label, $secret);
+        foreach ($groups as $owner => $rawCounts) {
+            $sources = array_keys($rawCounts);
+            $keys = array_map(fn($raw) => $this->key('publisher', (string)$raw), $sources);
+            $marks = implode(',', array_fill(0, count($keys), '?'));
+            $mapped = $this->rows("SELECT source_key,target_value FROM *PREFIX*library_value_mappings WHERE user_id=? AND field_type=? AND source_key IN ($marks)",
+                [$owner, 'publisher', ...$keys]);
+            $targets = array_column($mapped, 'target_value', 'source_key');
+            $preferred = [];
+            foreach ($sources as $index => $raw) {
+                $label = (string)($targets[$keys[$index]] ?? $raw);
+                $labels[$key($label)] = $label;
+                $preferred[$label] = ($preferred[$label] ?? 0) + $rawCounts[$raw];
+            }
+            foreach ($preferred as $label => $count) {
+                $id = $key((string)$label);
+                $counts[$id] = ($counts[$id] ?? 0) + $count;
+            }
+            $marks = implode(',', array_fill(0, count($preferred), '?'));
+            $aliases = $this->rows("SELECT source_value,target_value FROM *PREFIX*library_value_mappings WHERE user_id=? AND field_type=? AND target_value IN ($marks)",
+                [$owner, 'publisher', ...array_keys($preferred)]);
+            foreach ($aliases as $alias) {
+                $id = $key($alias['source_value']);
+                $counts[$id] = ($counts[$id] ?? 0) + $preferred[$alias['target_value']];
+            }
+        }
+        return ['labels' => (object)$labels, 'counts' => (object)$counts];
+    }
+
     /** Collapse visible suggestions and expose canonical labels typed by the user. */
     public function suggestions(string $uid, string $field, array $values, string $query, int $limit = 20): array {
         $field = $this->field($field);

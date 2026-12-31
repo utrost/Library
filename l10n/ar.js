@@ -2760,7 +2760,9 @@ OC.L10N.register(
         "Books on read-only storage": "كتب على مساحة تخزين للقراءة فقط",
         "Restore write access to this mount.": "استعد صلاحية الكتابة على وحدة التخزين هذه.",
         "Recheck storage": "إعادة فحص مساحة التخزين",
-        "Locate the book to finish its pending file update.": "حدد مكان ملف الكتاب لإكمال التحديث المعلّق."
+        "Locate the book to finish its pending file update.": "حدد مكان ملف الكتاب لإكمال التحديث المعلّق.",
+        "Could not load publishers. Try again.": "تعذّر تحميل الناشرين. حاول مرة أخرى.",
+        "Shared publisher counts are partial.": "أعداد المنشورات للناشرين المشاركين غير مكتملة."
     },
     "nplurals=6; plural=(n==0 ? 0 : n==1 ? 1 : n==2 ? 2 : n%100>=3 && n%100<=10 ? 3 : n%100>=11 && n%100<=99 ? 4 : 5);"
 );
