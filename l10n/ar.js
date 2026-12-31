@@ -1,6 +1,15 @@
 OC.L10N.register(
     "library",
     {
+        "Review imported author credits": "مراجعة أسماء المؤلفين المستوردة",
+        "Review imported series names": "مراجعة أسماء السلاسل المستوردة",
+        "The credit contains no letters.": "لا يحتوي الاسم على حروف.",
+        "The credit ends in a publication file extension.": "ينتهي الاسم بامتداد ملف منشور.",
+        "No matching imported credits.": "لا توجد أسماء مستوردة مطابقة.",
+        "Imported credit": "الاسم المستورد",
+        "Show more books": "عرض المزيد من الكتب",
+        "Review series": "مراجعة السلسلة",
+        "Back to imported credits": "العودة إلى الأسماء المستوردة",
         "Does not start with": "لا يبدأ بـ",
         "Ends with": "ينتهي بـ",
         "Is not exactly": "لا يطابق تمامًا",

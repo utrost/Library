@@ -5,6 +5,9 @@ declare(strict_types=1);
 return [
     'routes' => [
         ['name'=>'metadata_quality#overview','url'=>'/api/metadata-quality','verb'=>'GET'],
+        ['name'=>'metadata_quality#importedCredits','url'=>'/api/metadata-quality/imported-credits','verb'=>'GET'],
+        ['name'=>'metadata_quality#creditBooks','url'=>'/api/metadata-quality/imported-credits/books','verb'=>'GET'],
+        ['name'=>'metadata_quality#keepCredit','url'=>'/api/metadata-quality/imported-credits/keep','verb'=>'POST'],
         ['name'=>'metadata_quality#authors','url'=>'/api/metadata-quality/authors','verb'=>'GET'],
         ['name'=>'metadata_quality#keepAuthor','url'=>'/api/metadata-quality/authors/keep','verb'=>'POST'],
         ['name'=>'metadata_quality#preferences','url'=>'/api/metadata-quality/preferences','verb'=>'POST'],

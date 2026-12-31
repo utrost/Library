@@ -908,6 +908,8 @@ Interactive operations are limited to 500 books and an 8 MiB undo payload. A who
 
 ### Remove an unused author
 
+From **Authors**, **Series** or **Metadata quality**, open **Review imported author credits** or **Review imported series names**. The review groups your available books by the original imported credit and its current directory entry. An entry drops out when its preferred name no longer matches either check. Manually reassigned books are excluded. It flags names such as `#01` or `()` that contain no letters, and names ending in a publication file extension, such as `Band 3.cbz`. Open a book to inspect its metadata, or open the author or series to correct its preferred name or reassign books. **Keep as is** accepts that credit for this directory entry. Viewing or accepting a finding leaves the credit and the files intact.
+
 To remove a profile, open **All authors**, choose **Unused** under **Directory entries**, and choose **Remove unused author**. This only removes the author profile. Library protects profiles with book links, merge redirects, or active undo records.
 
 ### Author profiles: photo, biography and books

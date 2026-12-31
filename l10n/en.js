@@ -1,6 +1,15 @@
 OC.L10N.register(
     "library",
     {
+        "Review imported author credits": "Review imported author credits",
+        "Review imported series names": "Review imported series names",
+        "The credit contains no letters.": "The credit contains no letters.",
+        "The credit ends in a publication file extension.": "The credit ends in a publication file extension.",
+        "No matching imported credits.": "No matching imported credits.",
+        "Imported credit": "Imported credit",
+        "Show more books": "Show more books",
+        "Review series": "Review series",
+        "Back to imported credits": "Back to imported credits",
         "Does not start with": "Does not start with",
         "Ends with": "Ends with",
         "Is not exactly": "Is not exactly",
