@@ -3392,7 +3392,9 @@
         "Books on read-only storage": "Books on read-only storage",
         "Restore write access to this mount.": "Restore write access to this mount.",
         "Recheck storage": "Recheck storage",
-        "Locate the book to finish its pending file update.": "Locate the book to finish its pending file update."
+        "Locate the book to finish its pending file update.": "Locate the book to finish its pending file update.",
+        "Could not load publishers. Try again.": "Could not load publishers. Try again.",
+        "Shared publisher counts are partial.": "Shared publisher counts are partial."
     },
     "pluralForm": "nplurals=2; plural=(n != 1);"
 }

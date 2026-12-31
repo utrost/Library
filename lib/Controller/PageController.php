@@ -106,10 +106,11 @@ class PageController extends Controller {
         $showStatistics = $this->request->getParam('statistics') === '1';
         $showHome = (string)$this->request->getParam('home', '0') === '1';
         $showShelves = (string)$this->request->getParam('shelves', '0') === '1';
+        $showPublishers = $this->request->getParam('publishers') === '1';
         $showSubjects = in_array($this->request->getParam('subjects'), ['1', ''], true) || $this->request->getParam('genres') === '1';
         $detailsId = (string)$this->request->getParam('details', '');
         $detailsGrant = max(0, (int)$this->request->getParam('grant', 0));
-        if ($showSubjects || $showQuality || $showStatistics || (string)$this->request->getParam('authors', '0') === '1' || (string)$this->request->getParam('series', '0') === '1' || (string)$this->request->getParam('duplicates', '0') === '1' || (string)$this->request->getParam('lists', '0') === '1' || (string)$this->request->getParam('infer', '0') === '1' || $detailsId !== '' || (string)$this->request->getParam('curation', '0') === '1' || (string)$this->request->getParam('metadataLookup', '0') === '1') {
+        if ($showPublishers || $showSubjects || $showQuality || $showStatistics || (string)$this->request->getParam('authors', '0') === '1' || (string)$this->request->getParam('series', '0') === '1' || (string)$this->request->getParam('duplicates', '0') === '1' || (string)$this->request->getParam('lists', '0') === '1' || (string)$this->request->getParam('infer', '0') === '1' || $detailsId !== '' || (string)$this->request->getParam('curation', '0') === '1' || (string)$this->request->getParam('metadataLookup', '0') === '1') {
             $catalogueUrl = $this->urlGenerator->linkToRoute('library.page.index');
             $language = $this->l10nFactory->findLanguage(Application::APP_ID);
             $surface = ((string)$this->request->getParam('curation', '0') === '1' || (string)$this->request->getParam('metadataLookup', '0') === '1') ? 'workbench' : 'lists';
@@ -119,6 +120,8 @@ class PageController extends Controller {
                 $surface = 'authors';
             } elseif ((string)$this->request->getParam('series', '0') === '1') {
                 $surface = 'series';
+            } elseif ($showPublishers) {
+                $surface = 'publishers';
             } elseif ($showSubjects) {
                 $surface = 'subjects';
             } elseif ((string)$this->request->getParam('duplicates', '0') === '1') {
@@ -137,7 +140,7 @@ class PageController extends Controller {
                 'savedCollectionDeleteBaseUrl' => $this->urlGenerator->linkToRoute('library.saved_collection.delete', ['collectionId' => '__COLLECTION_ID__']),
                 'rootCount' => count($this->rootService->listRoots($userId)),
                 'enabledRootCount' => count($this->rootService->listEnabledRoots($userId)),
-                'sharedShelfCount' => count($this->sharedGrants($userId)), 'items' => [], 'activeFilters' => $showSubjects ? $this->catalogueFiltersFromRequest() : (object)[], 'cataloguePagination' => (object)[],
+                'sharedShelfCount' => count($this->sharedGrants($userId)), 'items' => [], 'activeFilters' => ($showSubjects || $showPublishers) ? $this->catalogueFiltersFromRequest() : (object)[], 'cataloguePagination' => (object)[],
                 'language' => $language, 'direction' => $this->l10nFactory->getLanguageDirection($language),
                 'catalogueRootUrl' => $catalogueUrl,
                 'homeUrl' => $catalogueUrl . '?home=1', 'shelvesUrl' => $catalogueUrl . '?shelves=1',
@@ -660,6 +663,32 @@ class PageController extends Controller {
             'identities' => $userId !== '' && $this->request->getParam('identities') === '1' ? $this->itemService->creatorIdentities($userId, $filters, $query) : [],
             'creators' => $userId === '' || mb_strlen($query) < 3 ? [] : $this->itemService->creatorSuggestions($userId, $filters, $query, 20),
         ]);
+    }
+
+    #[NoAdminRequired]
+    #[NoCSRFRequired]
+    public function publisherDirectory(): JSONResponse {
+        $uid = $this->userSession->getUser()?->getUID() ?? '';
+        if ($uid === '') return new JSONResponse([], 403);
+        $filters = $this->catalogueFiltersFromRequest();
+        unset($filters['publisher']);
+        if ($filters['tag'] !== '') $filters['taggedFileIds'] = $this->fileTagService->fileIdsForExactVisibleTag($filters['tag']);
+        if ($this->usesSharedCatalogue($uid, $filters)) {
+            $grants = $this->sharedGrants($uid);
+            $window = $this->shared->query($uid, $grants, $filters, [
+                'limit' => 240, 'cursor' => (string)$this->request->getParam('publisherCursor', ''),
+            ], publishersOnly: true);
+            $data = \OCP\Server::get(\OCA\Library\Service\MetadataValueMappingService::class)
+                ->sharedPublisherCounts($uid, $window['items']);
+            $data['nextCursor'] = $window['nextCursor'];
+            $data['scope'] = hash('sha256', json_encode(array_keys($grants), JSON_THROW_ON_ERROR));
+        } else {
+            $search = mb_substr(trim((string)$this->request->getParam('findPublisher', '')), 0, 255);
+            $page = max(1, min(1000000, (int)$this->request->getParam('publisherPage', 1)));
+            $data = \OCP\Server::get(\OCA\Library\Service\CatalogueQueryService::class)
+                ->publisherDirectory($uid, $filters, $search, $this->request->getParam('publisherSort') === 'name_desc', $page);
+        }
+        return new JSONResponse($data, 200, ['Cache-Control' => 'private, no-store']);
     }
 
     #[NoAdminRequired]

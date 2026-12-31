@@ -553,6 +553,33 @@ final class CatalogueQueryService {
     }
 
 
+    /** Group visible publications by the preferred publisher before searching or paging. */
+    public function publisherDirectory(string $uid, array $filters, string $search, bool $descending, int $page): array {
+        $qb = $this->catalogueFilteredQueryBuilder($uid, $filters);
+        $qb->selectAlias('i.publisher', 'recorded')
+            ->addSelect($qb->createFunction('COUNT(DISTINCT i.id) AS publications'))
+            ->andWhere($qb->expr()->neq('i.publisher', $qb->createNamedParameter('')))
+            ->groupBy('i.publisher');
+        // Aggregate raw credits first so mapping lookups scale with publisher names.
+        $label = 'COALESCE(m.target_value, credits.recorded)';
+        $sql = "SELECT $label AS label, SUM(credits.publications) AS publications FROM (" . $qb->getSQL() . ') credits '
+            . 'LEFT JOIN *PREFIX*library_value_mappings m ON m.user_id=:publisherOwner AND m.field_type=:publisherField AND m.source_value=credits.recorded ';
+        $params = $qb->getParameters() + ['publisherOwner' => $uid, 'publisherField' => 'publisher'];
+        if ($search !== '') {
+            $sql .= "WHERE LOWER($label) LIKE :publisherTerm ESCAPE '!' ";
+            $params['publisherTerm'] = '%' . strtr(mb_strtolower($search), ['!' => '!!', '%' => '!%', '_' => '!_']) . '%';
+        }
+        $order = $descending ? 'DESC' : 'ASC';
+        $sql .= "GROUP BY $label ORDER BY LOWER($label) $order, $label $order LIMIT 41 OFFSET " . (($page - 1) * 40);
+        $result = $this->db->executeQuery($sql, $params, $qb->getParameterTypes());
+        try {
+            $rows = $result->fetchAll();
+            return ['rows' => array_slice($rows, 0, 40), 'hasNext' => count($rows) > 40];
+        } finally {
+            $result->closeCursor();
+        }
+    }
+
     /** List full publisher credits rather than display prefixes from the suggestion index. */
     public function publisherMergeValues(string $uid, string $search, int $offset = 0, int $limit = 30, string $sort = ''): array {
         if (mb_strlen($search) > 512 || !mb_check_encoding($search, 'UTF-8')) throw new \InvalidArgumentException('search');

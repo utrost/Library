@@ -80,7 +80,7 @@ final class SharedCatalogue {
         return true;
     }
 
-    public function query(string $uid, array $grants, array $filters, array $pagination, bool $includeOwned = true): array {
+    public function query(string $uid, array $grants, array $filters, array $pagination, bool $includeOwned = true, bool $publishersOnly = false): array {
         $selected = (string)($filters['share'] ?? '');
         $scopes = $includeOwned && $selected === '' ? [0 => ['owner' => $uid]] : [];
         $relative = self::relativeFolder((string)($filters['sharedFolder'] ?? ''));
@@ -135,6 +135,15 @@ final class SharedCatalogue {
         }
         $hasPrevious = $backward ? $hasMore : ($cursor !== null || (int)($pagination['page'] ?? 1) > 1);
         $hasNext = $backward ? $cursor !== null : $hasMore;
+        if ($publishersOnly) {
+            // Access was verified above. Counting publishers needs no book details, links or facets.
+            return [
+                'items' => array_map(static fn(array $row): array => [
+                    'publisher' => $row['publisher'], 'shareOwner' => $scopes[(int)$row['grant_id']]['owner'],
+                ], $rows),
+                'nextCursor' => $hasNext ? $this->encode($context, false, $last) : '',
+            ];
+        }
         $items = $this->project($uid, $scopes, $grants, $rows);
         return [
             'items' => $items, 'total' => $cursor === null && !$hasMore && (int)($pagination['page'] ?? 1) === 1 ? count($items) : null,
