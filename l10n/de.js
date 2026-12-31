@@ -3395,7 +3395,15 @@ OC.L10N.register(
         "Recheck storage": "Speicher erneut prüfen",
         "Locate the book to finish its pending file update.": "Suche die Buchdatei, um die ausstehende Änderung zu schreiben.",
         "Could not load publishers. Try again.": "Verlage konnten nicht geladen werden. Bitte erneut versuchen.",
-        "Shared publisher counts are partial.": "Die Publikationszahlen der freigegebenen Verlage sind noch unvollständig."
+        "Shared publisher counts are partial.": "Die Publikationszahlen der freigegebenen Verlage sind noch unvollständig.",
+        "Classification branch": "Klassifikationszweig",
+        "Search the outline": "Gliederung durchsuchen",
+        "Exact outline notation": "Exakte Notation der Gliederung",
+        "Broader heading only": "Nur übergeordnete Klasse",
+        "Unmatched recorded codes": "Nicht zugeordnete Klassifikationen",
+        "Could not load the classification outline.": "Die Klassifikationsgliederung konnte nicht geladen werden.",
+        "The classification outline is not available yet.": "Die Klassifikationsgliederung ist noch nicht verfügbar.",
+        "Library of Congress · Class Q": "Library of Congress · Klasse Q"
     },
     "nplurals=2; plural=(n != 1);"
 );

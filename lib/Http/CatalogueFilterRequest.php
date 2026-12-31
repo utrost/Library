@@ -33,6 +33,7 @@ final class CatalogueFilterRequest {
             'subjectFilters' => self::subjectFiltersFromRequest($request),
             'rules' => \OCA\Library\Service\CatalogueRules::normalize($request->getParam('rules', '')),
             'presence' => \OCA\Library\Service\ValuePresence::normalize($request->getParam('presence', '')),
+            'classificationBranch' => trim((string)$request->getParam('classificationBranch', '')),
             'classification' => trim((string)$request->getParam('classification', '')),
             'manuallyEdited' => $request->getParam('manuallyEdited') === '1' ? '1' : '',
             'scannerConflicts' => ReviewQueryPolicy::normalizeReviewValue('scannerConflicts', $request->getParam('scannerConflicts', ''), $invalidReviewKeys),

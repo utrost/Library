@@ -106,11 +106,12 @@ class PageController extends Controller {
         $showStatistics = $this->request->getParam('statistics') === '1';
         $showHome = (string)$this->request->getParam('home', '0') === '1';
         $showShelves = (string)$this->request->getParam('shelves', '0') === '1';
+        $showClassifications = $this->request->getParam('classifications') === '1';
         $showPublishers = $this->request->getParam('publishers') === '1';
         $showSubjects = in_array($this->request->getParam('subjects'), ['1', ''], true) || $this->request->getParam('genres') === '1';
         $detailsId = (string)$this->request->getParam('details', '');
         $detailsGrant = max(0, (int)$this->request->getParam('grant', 0));
-        if ($showPublishers || $showSubjects || $showQuality || $showStatistics || (string)$this->request->getParam('authors', '0') === '1' || (string)$this->request->getParam('series', '0') === '1' || (string)$this->request->getParam('duplicates', '0') === '1' || (string)$this->request->getParam('lists', '0') === '1' || (string)$this->request->getParam('infer', '0') === '1' || $detailsId !== '' || (string)$this->request->getParam('curation', '0') === '1' || (string)$this->request->getParam('metadataLookup', '0') === '1') {
+        if ($showClassifications || $showPublishers || $showSubjects || $showQuality || $showStatistics || (string)$this->request->getParam('authors', '0') === '1' || (string)$this->request->getParam('series', '0') === '1' || (string)$this->request->getParam('duplicates', '0') === '1' || (string)$this->request->getParam('lists', '0') === '1' || (string)$this->request->getParam('infer', '0') === '1' || $detailsId !== '' || (string)$this->request->getParam('curation', '0') === '1' || (string)$this->request->getParam('metadataLookup', '0') === '1') {
             $catalogueUrl = $this->urlGenerator->linkToRoute('library.page.index');
             $language = $this->l10nFactory->findLanguage(Application::APP_ID);
             $surface = ((string)$this->request->getParam('curation', '0') === '1' || (string)$this->request->getParam('metadataLookup', '0') === '1') ? 'workbench' : 'lists';
@@ -120,6 +121,8 @@ class PageController extends Controller {
                 $surface = 'authors';
             } elseif ((string)$this->request->getParam('series', '0') === '1') {
                 $surface = 'series';
+            } elseif ($showClassifications) {
+                $surface = 'classifications';
             } elseif ($showPublishers) {
                 $surface = 'publishers';
             } elseif ($showSubjects) {
@@ -140,7 +143,7 @@ class PageController extends Controller {
                 'savedCollectionDeleteBaseUrl' => $this->urlGenerator->linkToRoute('library.saved_collection.delete', ['collectionId' => '__COLLECTION_ID__']),
                 'rootCount' => count($this->rootService->listRoots($userId)),
                 'enabledRootCount' => count($this->rootService->listEnabledRoots($userId)),
-                'sharedShelfCount' => count($this->sharedGrants($userId)), 'items' => [], 'activeFilters' => ($showSubjects || $showPublishers) ? $this->catalogueFiltersFromRequest() : (object)[], 'cataloguePagination' => (object)[],
+                'sharedShelfCount' => count($this->sharedGrants($userId)), 'items' => [], 'activeFilters' => ($showSubjects || $showPublishers || $showClassifications) ? $this->catalogueFiltersFromRequest() : (object)[], 'cataloguePagination' => (object)[],
                 'language' => $language, 'direction' => $this->l10nFactory->getLanguageDirection($language),
                 'catalogueRootUrl' => $catalogueUrl,
                 'homeUrl' => $catalogueUrl . '?home=1', 'shelvesUrl' => $catalogueUrl . '?shelves=1',
@@ -663,6 +666,51 @@ class PageController extends Controller {
             'identities' => $userId !== '' && $this->request->getParam('identities') === '1' ? $this->itemService->creatorIdentities($userId, $filters, $query) : [],
             'creators' => $userId === '' || mb_strlen($query) < 3 ? [] : $this->itemService->creatorSuggestions($userId, $filters, $query, 20),
         ]);
+    }
+
+    #[NoAdminRequired]
+    #[NoCSRFRequired]
+    public function classificationDirectory(): JSONResponse {
+        $headers = ['Cache-Control' => 'private, no-store'];
+        $uid = $this->userSession->getUser()?->getUID() ?? '';
+        if ($uid === '') return new JSONResponse([], 403, $headers);
+        $index = \OCP\Server::get(\OCA\Library\Service\LccIndex::class);
+        $version = (string)$this->request->getParam('edition', '');
+        $outline = $version === '' ? $index->active() : ($index->ready()[$version] ?? null);
+        if (!$outline) return new JSONResponse(['available' => false], 200, $headers);
+        if ($version === '') return new JSONResponse(['available' => true, 'edition' => $outline->edition], 200, $headers);
+        $focus = (string)$this->request->getParam('classNode', '');
+        if ($focus !== '' && !isset($outline->nodes[$focus])) return new JSONResponse([], 404, $headers);
+        $term = trim(mb_substr((string)$this->request->getParam('findClass', ''), 0, 255));
+        $nodes = array_values(array_filter($outline->nodes, static fn(array $node): bool => $term === ''
+            ? $node['parent'] === $focus
+            : mb_stripos($node['notation'] . ' ' . $node['caption'], $term) !== false));
+        $page = max(1, (int)$this->request->getParam('classPage', 1));
+        $more = $page <= intdiv(max(0, count($nodes) - 1), 40);
+        $nodes = array_slice($nodes, (min($page, 1000000) - 1) * 40, 40);
+        $coverage = $focus === '' && $term === '' ? $outline::COVERAGE : [];
+        $keys = array_merge(array_column($nodes, 'notation'), $coverage);
+        if ($focus !== '') $keys[] = $focus;
+        $filters = $this->catalogueFiltersFromRequest();
+        if ($filters['tag'] !== '') $filters['taggedFileIds'] = $this->fileTagService->fileIdsForExactVisibleTag($filters['tag']);
+        $next = $scope = '';
+        if ($this->usesSharedCatalogue($uid, $filters)) {
+            $grants = $this->sharedGrants($uid);
+            $scope = hash('sha256', json_encode(array_keys($grants), JSON_THROW_ON_ERROR));
+            $window = $this->shared->classificationWindow($uid, $grants, $filters, [
+                'limit' => 240, 'cursor' => (string)$this->request->getParam('classCursor', ''),
+            ]);
+            $counts = array_fill_keys($keys, 0);
+            foreach ($window['items'] as $codes) {
+                foreach ($outline->memberships($codes) as $key) if (isset($counts[$key])) $counts[$key]++;
+            }
+            $next = $window['nextCursor'];
+        } else {
+            $counts = \OCP\Server::get(\OCA\Library\Service\CatalogueQueryService::class)->outlineCounts($uid, $filters, $outline, $keys);
+        }
+        return new JSONResponse(['available' => true, 'edition' => $outline->edition, 'source' => $outline->source,
+            'focus' => $outline->nodes[$focus] ?? null, 'nodes' => $nodes, 'coverage' => $coverage,
+            'counts' => (object)$counts, 'hasNext' => $more, 'nextCursor' => $next, 'scope' => $scope], 200, $headers);
     }
 
     #[NoAdminRequired]

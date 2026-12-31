@@ -81,6 +81,14 @@ final class SharedCatalogue {
     }
 
     public function query(string $uid, array $grants, array $filters, array $pagination, bool $includeOwned = true, bool $publishersOnly = false): array {
+        return $this->readWindow($uid, $grants, $filters, $pagination, $includeOwned, $publishersOnly ? 'publishers' : 'books');
+    }
+
+    public function classificationWindow(string $uid, array $grants, array $filters, array $pagination): array {
+        return $this->readWindow($uid, $grants, $filters, $pagination, true, 'classifications');
+    }
+
+    private function readWindow(string $uid, array $grants, array $filters, array $pagination, bool $includeOwned, string $projection): array {
         $selected = (string)($filters['share'] ?? '');
         $scopes = $includeOwned && $selected === '' ? [0 => ['owner' => $uid]] : [];
         $relative = self::relativeFolder((string)($filters['sharedFolder'] ?? ''));
@@ -135,7 +143,13 @@ final class SharedCatalogue {
         }
         $hasPrevious = $backward ? $hasMore : ($cursor !== null || (int)($pagination['page'] ?? 1) > 1);
         $hasNext = $backward ? $cursor !== null : $hasMore;
-        if ($publishersOnly) {
+        if ($projection === 'classifications') {
+            return [
+                'items' => array_map(static fn(array $row): array => ItemMetadata::decodeJsonList($row['classifications_json']), $rows),
+                'nextCursor' => $hasNext ? $this->encode($context, false, $last) : '',
+            ];
+        }
+        if ($projection === 'publishers') {
             // Access was verified above. Counting publishers needs no book details, links or facets.
             return [
                 'items' => array_map(static fn(array $row): array => [

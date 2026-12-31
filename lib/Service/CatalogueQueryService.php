@@ -553,6 +553,19 @@ final class CatalogueQueryService {
     }
 
 
+    public function outlineCounts(string $uid, array $filters, LccOutline $edition, array $keys): array {
+        if (!$keys) return [];
+        $qb = $this->catalogueFilteredQueryBuilder($uid, $filters);
+        $result = $qb->select('outline.facet_value')->addSelect($qb->createFunction('COUNT(DISTINCT i.id) AS publications'))
+            ->innerJoin('i', 'library_item_facets', 'outline', $qb->expr()->andX(
+                $qb->expr()->eq('outline.item_id', 'i.id'), $qb->expr()->eq('outline.user_id', 'i.user_id'),
+                $qb->expr()->eq('outline.facet_type', $qb->createNamedParameter($edition->facet)),
+                $qb->expr()->in('outline.normalized_value', $qb->createNamedParameter(array_map('strtolower', $keys), IQueryBuilder::PARAM_STR_ARRAY)),
+            ))->groupBy('outline.facet_value')->executeQuery();
+        try { return array_map('intval', array_column($result->fetchAll(), 'publications', 'facet_value')); }
+        finally { $result->closeCursor(); }
+    }
+
     /** Count the requested page, without joining every book in an unfiltered catalogue. */
     public function publisherDirectory(string $uid, array $filters, string $search, bool $descending, int $page): array {
         // The owner/publisher index covers candidate discovery. A narrower view first
@@ -2433,6 +2446,20 @@ final class CatalogueQueryService {
             $qb->andWhere($this->subjects->subjectMembership($qb, $userId, $values));
         }
 
+        $branch = trim((string)($filters['classificationBranch'] ?? ''));
+        if ($branch !== '') {
+            [$version,$key] = array_pad(explode('/', $branch, 2), 2, '');
+            $outline = \OCP\Server::get(LccIndex::class)->ready()[$version] ?? null;
+            if ($outline && $outline->has($key)) {
+                $qb->innerJoin('i', 'library_item_facets', 'lcc_filter', $qb->expr()->andX(
+                    $qb->expr()->eq('lcc_filter.item_id', 'i.id'), $qb->expr()->eq('lcc_filter.user_id', 'i.user_id'),
+                    $qb->expr()->eq('lcc_filter.facet_type', $qb->createNamedParameter($outline->facet)),
+                    $qb->expr()->eq('lcc_filter.normalized_value', $qb->createNamedParameter(strtolower($key))),
+                ));
+            } else {
+                $qb->andWhere('1 = 0');
+            }
+        }
         $classification = trim((string)($filters['classification'] ?? ''));
         if ($classification !== '') {
             $qb->andWhere($this->indexedFacetFilter($qb, $userId, 'classification', $classification));

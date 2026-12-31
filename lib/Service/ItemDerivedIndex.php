@@ -23,7 +23,7 @@ final class ItemDerivedIndex {
     /** Legacy/invalidated fingerprints are trusted only after exact, bounded content verification. */
     public function scannerIndexesMatch(string $uid,int $id,array $candidate,array $row,array $identifiers): bool {
         $scalar=$this->typeaheadScalarFacets($candidate);$expected=[];
-        foreach (['subject'=>$candidate['subjects'],'classification'=>$candidate['classifications']]+$scalar as $type=>$values) {
+        foreach (['subject'=>$candidate['subjects'],'classification'=>$candidate['classifications']]+LccOutline::facets($candidate['classifications'])+$scalar as $type=>$values) {
             foreach($this->facetRowsForValues($uid,$id,$type,$values,isset($scalar[$type])) as $v)$expected[$v[2]."\0".$v[4]]=$v[3];
         }
         $r=$this->db->executeQuery('SELECT facet_type,facet_value,normalized_value FROM *PREFIX*library_item_facets WHERE user_id=? AND item_id=? LIMIT '.(count($expected)+1),[$uid,$id]);$actual=[];
@@ -235,7 +235,7 @@ final class ItemDerivedIndex {
     public function refreshItemFacetIndex(string $userId, int $itemId, array $subjects, array $classifications, array $scalarFacets = [], bool $invalidate = true): void {
         if ($invalidate) $this->invalidateScannerIndexHash($userId,$itemId);
         $this->deleteItemFacetIndex($userId, $itemId);
-        $facetValues = ['subject' => $subjects, 'classification' => $classifications] + $scalarFacets;
+        $facetValues = ['subject' => $subjects, 'classification' => $classifications] + LccOutline::facets($classifications) + $scalarFacets;
         $scalarFacetTypes = array_fill_keys(array_keys($scalarFacets), true);
         foreach ($facetValues as $facetType => $values) {
             $this->insertFacetValues($userId, $itemId, $facetType, $values, isset($scalarFacetTypes[$facetType]));

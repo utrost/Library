@@ -2761,7 +2761,15 @@
         "Recheck storage": "إعادة فحص مساحة التخزين",
         "Locate the book to finish its pending file update.": "حدد مكان ملف الكتاب لإكمال التحديث المعلّق.",
         "Could not load publishers. Try again.": "تعذّر تحميل الناشرين. حاول مرة أخرى.",
-        "Shared publisher counts are partial.": "أعداد المنشورات للناشرين المشاركين غير مكتملة."
+        "Shared publisher counts are partial.": "أعداد المنشورات للناشرين المشاركين غير مكتملة.",
+        "Classification branch": "فرع التصنيف",
+        "Search the outline": "البحث في المخطط",
+        "Exact outline notation": "رمز مطابق للمخطط",
+        "Broader heading only": "عنوان أعم فقط",
+        "Unmatched recorded codes": "رموز مسجّلة بلا تطابق",
+        "Could not load the classification outline.": "تعذّر تحميل مخطط التصنيف.",
+        "The classification outline is not available yet.": "مخطط التصنيف غير متاح بعد.",
+        "Library of Congress · Class Q": "مكتبة الكونغرس · الفئة Q"
     },
     "pluralForm": "nplurals=6; plural=(n==0 ? 0 : n==1 ? 1 : n==2 ? 2 : n%100>=3 && n%100<=10 ? 3 : n%100>=11 && n%100<=99 ? 4 : 5);"
 }

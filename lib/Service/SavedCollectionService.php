@@ -27,7 +27,7 @@ final class SavedCollectionService {
         'subject',
         'subjectFilters',
         'presence', 'rules', 'language', 'authorId', 'seriesId', 'share', 'sharedFolder', 'recentlyOpened', 'markedForDeletion', 'noDate', 'noDescription', 'unsupportedContainer', 'titleFromFilename',
-        'classification',
+        'classification', 'classificationBranch',
         'manuallyEdited',
         'scannerConflicts',
         'starred',

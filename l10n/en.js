@@ -3395,7 +3395,15 @@ OC.L10N.register(
         "Recheck storage": "Recheck storage",
         "Locate the book to finish its pending file update.": "Locate the book to finish its pending file update.",
         "Could not load publishers. Try again.": "Could not load publishers. Try again.",
-        "Shared publisher counts are partial.": "Shared publisher counts are partial."
+        "Shared publisher counts are partial.": "Shared publisher counts are partial.",
+        "Classification branch": "Classification branch",
+        "Search the outline": "Search the outline",
+        "Exact outline notation": "Exact outline notation",
+        "Broader heading only": "Broader heading only",
+        "Unmatched recorded codes": "Unmatched recorded codes",
+        "Could not load the classification outline.": "Could not load the classification outline.",
+        "The classification outline is not available yet.": "The classification outline is not available yet.",
+        "Library of Congress · Class Q": "Library of Congress · Class Q"
     },
     "nplurals=2; plural=(n != 1);"
 );
