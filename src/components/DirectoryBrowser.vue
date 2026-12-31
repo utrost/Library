@@ -1,16 +1,19 @@
 <script setup>
-import { onMounted, onBeforeUnmount, ref, watch, nextTick } from 'vue'
+import { onMounted, onBeforeUnmount, computed, ref, watch, nextTick } from 'vue'
 import { t, n } from '@nextcloud/l10n'
 import { bookDetailsUrl, bookCoverUrl as coverUrl } from '../details-return.js'
 import CatalogueCover from './CatalogueCover.vue'
 import DirectorySearchForm from './DirectorySearchForm.vue'
 import DirectoryRow from './DirectoryRow.vue'
 import DirectoryPagination from './DirectoryPagination.vue'
-const props = defineProps({ kind: { type: String, required: true }, collection: { type: String, required: true }, request: { type: Function, required: true }, catalogueUrl: { type: String, required: true }, searchLabel: { type: String, required: true }, searchHelp: { type: String, required: true }, emptyLabel: { type: String, required: true }, surname: Boolean, unusedLabel: String, unusedEmptyLabel: String })
+const props = defineProps({ kind: { type: String, required: true }, collection: { type: String, required: true }, request: { type: Function, required: true }, catalogueUrl: { type: String, required: true }, searchLabel: { type: String, required: true }, searchHelp: { type: String, required: true }, emptyLabel: { type: String, required: true }, surname: Boolean, showScope: Boolean, unusedEmptyLabel: String })
 const emit = defineEmits(['loaded', 'busy'])
 const query = new URLSearchParams(location.search)
 const appliedSearch = ref((query.get(`${props.kind}Search`) || '').slice(0, 255))
-const search = ref((query.get(`${props.kind}Draft`) ?? appliedSearch.value).slice(0, 255)), unused = ref(!!props.unusedLabel && query.get(`${props.kind}Unused`) === '1')
+const search = ref((query.get(`${props.kind}Draft`) ?? appliedSearch.value).slice(0, 255))
+const requestedScope = query.get(`${props.kind}Scope`) ?? (query.get(`${props.kind}Unused`) === '1' ? 'unused' : 'linked')
+const scope = ref(props.showScope && ['unused', 'all'].includes(requestedScope) ? requestedScope : 'linked')
+const unused = computed(() => scope.value === 'unused')
 const sorts = props.surname ? ['surname', 'name', 'name_desc'] : ['name', 'name_desc']
 const defaultSort = sorts[0]
 const sort = ref(sorts.includes(query.get(`${props.kind}Sort`)) ? query.get(`${props.kind}Sort`) : defaultSort)
@@ -21,10 +24,11 @@ let controller, sequence = 0
 function stop() { controller?.abort(); sequence++ }
 function remember() {
   const source = new URL(location.href)
-  for (const [suffix, value, fallback] of [['Search', appliedSearch.value, ''], ['Sort', sort.value, defaultSort], ['Unused', unused.value ? '1' : '0', '0'], ['Page', String(page.value), '1']]) {
+  for (const [suffix, value, fallback] of [['Search', appliedSearch.value, ''], ['Sort', sort.value, defaultSort], ['Scope', scope.value, 'linked'], ['Page', String(page.value), '1']]) {
     if (value !== fallback) source.searchParams.set(props.kind + suffix, value)
     else source.searchParams.delete(props.kind + suffix)
   }
+  source.searchParams.delete(props.kind + 'Unused')
   source.searchParams.delete(props.kind + 'Draft')
   window.history.replaceState(window.history.state, '', source)
 }
@@ -33,7 +37,7 @@ async function reload(next = page.value) {
   page.value = next; remember()
   controller = new AbortController(); busy.value = true; emit('busy', true); error.value = ''
   try {
-    const linkedOnly = props.unusedLabel && !unused.value ? '&linkedOnly=1' : ''
+    const linkedOnly = props.showScope && scope.value === 'linked' ? '&linkedOnly=1' : ''
     const result = await props.request(`?page=${next}&search=${encodeURIComponent(appliedSearch.value)}&unused=${unused.value ? 1 : 0}&sort=${sort.value}&previews=1${linkedOnly}&match=contains`, null, controller.signal)
     if (generation !== sequence) return
     if (next > 1 && !result[props.collection].length) return reload(1)
@@ -45,7 +49,7 @@ function submit() {
   appliedSearch.value = search.value.trim()
   return reload(1)
 }
-watch(unused, submit)
+watch(scope, submit)
 function entryUrl(entry) {
   if (props.kind === 'genre') return `${props.catalogueUrl}?genreId=${entry.id}`
   const source = new URL(location.href); source.searchParams.set(`${props.kind}Id`, entry.id)
@@ -61,7 +65,13 @@ defineExpose({ reload })
   <section class="directory-browser" :aria-busy="busy">
     <DirectorySearchForm ref="searchForm" v-model:query="search" v-model:sort="sort" :kind="kind" :label="searchLabel"
       :help="searchHelp" :surname="surname" @search="submit">
-      <label v-if="unusedLabel" class="directory-unused"><input v-model="unused" type="checkbox" /> {{ unusedLabel }}</label>
+      <label v-if="showScope" class="directory-scope">{{ t('library', 'Directory entries') }}
+        <select v-model="scope">
+          <option value="linked">{{ t('library', 'With books') }}</option>
+          <option value="unused">{{ t('library', 'Unused') }}</option>
+          <option value="all">{{ t('library', 'All') }}</option>
+        </select>
+      </label>
     </DirectorySearchForm>
     <p v-if="appliedSearch" role="status">{{ t('library', 'Showing results for “{query}”.', { query: appliedSearch }) }}</p>
     <p v-if="busy" role="status">{{ t('library', 'Loading') }}</p>
@@ -91,8 +101,7 @@ defineExpose({ reload })
   </section>
 </template>
 <style scoped>
-.directory-unused { display: inline-flex; gap: 8px; align-self: center; align-items: center; min-height: 44px; }
-.directory-unused input { width: 18px; height: 18px; min-height: 18px; flex: none; }
+.directory-scope { display: inline-flex; gap: 8px; align-self: center; align-items: center; min-height: 44px; }
 .directory-previews { display: grid; grid-template-columns: repeat(var(--preview-count, 3), minmax(0, 1fr)); gap: 12px; min-width: 0; flex: 1 1 50%; }
 .directory-book { display: flex; gap: 10px; align-items: center; min-width: 0; }
 .directory-cover { flex: 0 0 36px; width: 36px; height: 54px; overflow: hidden; border-radius: 4px; }

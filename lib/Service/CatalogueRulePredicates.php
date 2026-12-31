@@ -31,6 +31,13 @@ trait CatalogueRulePredicates {
     private function rulePredicate(IQueryBuilder $qb, string $owner, array $row, bool $shared, bool $libraryOnly, string $viewer, ?string &$scannerPredicate): string {
         ['field' => $field, 'op' => $op, 'values' => $values] = $row;
         if ($shared && in_array($field, ['folder','shelf','manuallyEdited','scannerConflicts','markedForDeletion','unreviewedImports','needsMetadata','coverReview','weakMetadata'], true)) return '1=0';
+        // Negate the complete positive rule so blanks and multi-valued fields behave consistently.
+        $positive = ['notContains' => 'contains', 'notStarts' => 'starts', 'notExact' => 'exact'][$op] ?? null;
+        if ($positive !== null) {
+            $row['op'] = $positive;
+            $match = $this->rulePredicate($qb, $owner, $row, $shared, $libraryOnly, $viewer, $scannerPredicate);
+            return "CASE WHEN ($match) THEN 0 ELSE 1 END = 1";
+        }
         $personal = $shared ? 'preference' : 'i';
         $scalar = match ($field) {
             'publicationDate' => 'SUBSTR(i.publication_date,1,10)', 'title' => 'i.title', 'year' => 'SUBSTR(i.publication_date,1,4)', 'fileSize' => 'f.size',
@@ -90,7 +97,12 @@ trait CatalogueRulePredicates {
             if ($field === 'description') return 'i.no_description=TRUE';
             if ($field === 'year') return "COALESCE(i.publication_date,'')=''";
         }
-        if ($field === 'publisher' && in_array($op, ['exact','legacy'],true)) {
+        if ($field === 'publisher' && $op === 'exact') {
+            $names = $this->valueMappings?->sourcesForSelection($owner, 'publisher', $values[0]) ?? [$values[0]];
+            $parameter = $qb->createNamedParameter(array_map('mb_strtolower', $names), IQueryBuilder::PARAM_STR_ARRAY);
+            return "LOWER(i.publisher) IN ($parameter)";
+        }
+        if ($field === 'publisher' && $op === 'legacy') {
             return $this->publisherMembership($qb, $owner, $values[0]);
         }
         if ($op === 'legacy') {
@@ -100,7 +112,7 @@ trait CatalogueRulePredicates {
             $value = $qb->createNamedParameter($field === 'fileSize' ? (int)$values[0] : $values[0], $field === 'fileSize' ? IQueryBuilder::PARAM_INT : IQueryBuilder::PARAM_STR);
             $comparison = match ($op) {
                 'between' => 'BETWEEN ' . $value . ' AND ' . $qb->createNamedParameter($field === 'fileSize' ? (int)$values[1] : $values[1], $field === 'fileSize' ? IQueryBuilder::PARAM_INT : IQueryBuilder::PARAM_STR),
-                'gt' => '> ' . $value, 'lt' => '< ' . $value, default => '= ' . $value,
+                'gt' => '> ' . $value, 'gte' => '>= ' . $value, 'lt' => '< ' . $value, 'lte' => '<= ' . $value, default => '= ' . $value,
             };
             $validYear = $field === 'year' ? implode(' AND ', array_map(static fn ($n) => "SUBSTR(i.publication_date,$n,1) BETWEEN '0' AND '9'", [1,2,3,4])) . ' AND ' : '';
             return $validYear . "$scalar IS NOT NULL AND " . ($field === 'fileSize' ? '' : "$scalar <> '' AND ") . "$scalar $comparison";
@@ -114,11 +126,6 @@ trait CatalogueRulePredicates {
             }
             $predicate = $this->subjects->subjectMembership($qb, $owner, array_keys($sources));
             return $op === 'none' ? "NOT ($predicate)" : (string)$predicate;
-        }
-        // Negate the whole book's match, including all linked names. A blank field has no matching text.
-        if ($op === 'notContains') {
-            $contains = $this->ruleValue($qb, $owner, $field, 'contains', $values[0], $scalar, $libraryOnly, $viewer);
-            return "CASE WHEN ($contains) THEN 0 ELSE 1 END = 1";
         }
         $parts = [];
         foreach ($values as $value) {
@@ -139,8 +146,8 @@ trait CatalogueRulePredicates {
 
     private function ruleText(IQueryBuilder $qb, string $expression, string $op, string $value, string $suffix = '%'): string {
         $value = mb_strtolower($value);
-        if (!in_array($op, ['starts','contains'], true)) return "$expression = " . $qb->createNamedParameter($value);
-        $pattern = ($op === 'contains' ? '%' : '') . str_replace(['!', '%', '_'], ['!!','!%','!_'], $value) . $suffix;
+        if (!in_array($op, ['starts','contains','ends'], true)) return "$expression = " . $qb->createNamedParameter($value);
+        $pattern = ($op === 'starts' ? '' : '%') . str_replace(['!', '%', '_'], ['!!','!%','!_'], $value) . ($op === 'ends' ? '' : $suffix);
         return "$expression LIKE " . $qb->createNamedParameter($pattern) . " ESCAPE '!'";
     }
 
@@ -208,8 +215,8 @@ trait CatalogueRulePredicates {
             }
             return $index;
         }
-        if ($node['field'] === 'title' && in_array($node['op'], ['starts','contains','notContains'], true)) return 'library_items_usr_title';
-        if ($node['field'] === 'publisher' && in_array($node['op'], ['starts','contains'], true)) return 'library_items_usr_publisher';
+        if ($node['field'] === 'title' && in_array($node['op'], ['starts','notStarts','ends','contains','notContains'], true)) return 'library_items_usr_title';
+        if ($node['field'] === 'publisher' && in_array($node['op'], ['exact','notExact','starts','notStarts','ends','contains','notContains'], true)) return 'library_items_usr_publisher';
         if ($count && $node['field'] === 'creator' && $node['op'] === 'missing') return 'library_items_usr_creator';
         if ($count && in_array($node['field'], ['year','publicationDate'], true) && $node['op'] !== 'legacy') return 'library_items_usr_pubdate';
         return null;

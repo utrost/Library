@@ -1,5 +1,13 @@
 {
     "translations": {
+        "Does not start with": "لا يبدأ بـ",
+        "Ends with": "ينتهي بـ",
+        "Is not exactly": "لا يطابق تمامًا",
+        "At least": "على الأقل",
+        "At most": "على الأكثر",
+        "With books": "مرتبطة بكتب",
+        "Unused": "غير مستخدمة",
+        "Directory entries": "مدخلات الدليل",
         "Manage {subject}": "إدارة {subject}",
         "Use file value": "استخدام قيمة الملف",
         "Use catalogue value": "استخدام قيمة الفهرس",
@@ -1758,12 +1766,10 @@
         "Untitled": "بلا عنوان",
         "Untitled publication": "منشور بلا عنوان",
         "Unused author removed.": "أُزيل المؤلف غير المستخدم.",
-        "Unused series": "السلاسل غير المستخدمة",
         "No unused series found.": "لم يُعثر على سلاسل غير مستخدمة.",
         "Remove unused series": "إزالة السلسلة غير المستخدمة",
         "Remove “{series}” from the series directory?": "هل تريد إزالة «{series}» من دليل السلاسل؟",
         "Unused series removed.": "تمت إزالة السلسلة غير المستخدمة.",
-        "Unused authors": "مؤلفون بلا كتب",
         "Up to 40 accessible indexed books per page. Counts below describe this sample, not the entire folder.": "حتى 40 كتابًا مفهرسًا ومتاحًا في الصفحة. الأعداد أدناه تخص هذه العينة وليس المجلد بأكمله.",
         "Applying filters…": "جارٍ تطبيق عوامل التصفية…",
         "Loading results…": "جارٍ تحميل النتائج…",
@@ -1826,14 +1832,6 @@
             "يستخدم %n كتاب هذه القيمة المصدرية.",
             "يستخدم %n كتاب هذه القيمة المصدرية.",
             "يستخدم %n كتاب هذه القيمة المصدرية."
-        ],
-        "_Linked to %n unavailable book_::_Linked to %n unavailable books_": [
-            "مرتبط بـ %n كتاب غير متاح",
-            "مرتبط بـ %n كتاب غير متاح",
-            "مرتبط بـ %n كتابين غير متاحين",
-            "مرتبط بـ %n كتب غير متاحة",
-            "مرتبط بـ %n كتابًا غير متاح",
-            "مرتبط بـ %n كتاب غير متاح"
         ],
         "_%n book_::_%n books_": [
             "%n كتاب",

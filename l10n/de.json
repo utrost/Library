@@ -1,5 +1,13 @@
 {
     "translations": {
+        "Does not start with": "Beginnt nicht mit",
+        "Ends with": "Endet mit",
+        "Is not exactly": "Ist nicht genau",
+        "At least": "Mindestens",
+        "At most": "Höchstens",
+        "With books": "Mit Büchern",
+        "Unused": "Unbenutzt",
+        "Directory entries": "Verzeichniseinträge",
         "Manage {subject}": "{subject} verwalten",
         "Set the scan frequency on each shelf.": "Das Scanintervall wird für jedes Regal getrennt festgelegt.",
         "Write eligible edits (existing workflows)": "Zulässige Änderungen schreiben (bisherige Abläufe)",
@@ -1997,12 +2005,10 @@
         "Untitled": "Ohne Titel",
         "Untitled publication": "Publikation ohne Titel",
         "Unused author removed.": "Nicht verwendeter Autor entfernt.",
-        "Unused series": "Unbenutzte Reihen",
         "No unused series found.": "Keine unbenutzten Reihen gefunden.",
         "Remove unused series": "Unbenutzte Reihe entfernen",
         "Remove “{series}” from the series directory?": "„{series}“ aus dem Reihenverzeichnis entfernen?",
         "Unused series removed.": "Unbenutzte Reihe entfernt.",
-        "Unused authors": "Autoren ohne Bücher",
         "Up to 40 accessible indexed books per page. Counts below describe this sample, not the entire folder.": "Pro Seite werden bis zu 40 zugängliche, indexierte Bücher angezeigt. Die folgenden Zahlen beziehen sich nur auf diese Stichprobe.",
         "Applying filters…": "Filter werden angewendet…",
         "Loading results…": "Ergebnisse werden geladen…",
@@ -2048,10 +2054,6 @@
         "_%n book uses this source value._::_%n books use this source value._": [
             "%n Buch verwendet diesen Quellwert.",
             "%n Bücher verwenden diesen Quellwert."
-        ],
-        "_Linked to %n unavailable book_::_Linked to %n unavailable books_": [
-            "Mit %n nicht verfügbaren Buch verknüpft",
-            "Mit %n nicht verfügbaren Büchern verknüpft"
         ],
         "_%n book_::_%n books_": [
             "%n Buch",
