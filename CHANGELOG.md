@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.6.7
+## 0.6.7 — stable release
 
 Shelves own their metadata policy and automatic scan frequency. Upgrading preserves previous permissions and scan intervals. Administrators can activate working-data-only retention to release completed publication copies, field history and finished review evidence.
 
