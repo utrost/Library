@@ -18,7 +18,7 @@ final class WorkerQueue {
 
     public const NAMES = [
         'FileSyncJob', 'MetadataLookupJob', 'AuthorOperationJob', 'FilingJob', 'NamingRunJob', 'CurationJob',
-        ...self::INDEX_WORKERS,
+        'LccIndexJob', ...self::INDEX_WORKERS,
     ];
 
     private array $indexingSignalled = [];
@@ -100,6 +100,9 @@ final class WorkerQueue {
     /** @return array{ready:int, oldest:?int, next:?int} */
     public function state(string $worker): array {
         $now = time();
+        if ($worker === 'LccIndexJob') {
+            return ['ready' => (int)\OCP\Server::get(LccIndex::class)->pending(), 'oldest' => null, 'next' => null];
+        }
         $query = match ($worker) {
             'FileSyncJob' => "SELECT created_at AS queued_at,0 AS ready_at FROM *PREFIX*library_file_sync WHERE paused=0 AND phase IN ('edit_queued','previewing','manual_compare','applying','restoring')",
             'MetadataLookupJob' => "SELECT created_at AS queued_at,CASE WHEN wake_at>lease_until THEN wake_at ELSE lease_until END AS ready_at FROM *PREFIX*library_lookup_jobs WHERE status='running' AND expires_at>$now UNION ALL SELECT created_at AS queued_at,wake_at AS ready_at FROM *PREFIX*library_provider_files WHERE status='pending'",

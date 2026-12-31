@@ -1,0 +1,13 @@
+{
+  "scheme": "LCC",
+  "edition": "2026-12-25",
+  "source": "https://www.loc.gov/aba/cataloging/classification/lcco/lcco_q.pdf",
+  "sourceSha256": "34db61d912e62aa3220052e6bfb5ee64d253ee1629fdd6b24aedbf4a5c4d5fcd",
+  "language": "en",
+  "nodes": [
+    {"notation": "Q", "caption": "Science", "parent": "", "page": 1},
+    {"notation": "QB", "caption": "Astronomy", "parent": "Q", "page": 1},
+    {"notation": "QB1-991", "caption": "Astronomy", "parent": "QB", "page": 4},
+    {"notation": "QB140-237", "caption": "Practical and spherical astronomy", "parent": "QB1-991", "page": 4}
+  ]
+}

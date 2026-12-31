@@ -65,6 +65,7 @@ return [
         ['name' => 'page#addSubjects', 'url' => '/catalogue/subjects/add', 'verb' => 'POST'],
         ['name' => 'page#genreSuggestions', 'url' => '/catalogue/genre-suggestions', 'verb' => 'GET'],
         ['name' => 'page#creatorSuggestions', 'url' => '/catalogue/creator-suggestions', 'verb' => 'GET'],
+        ['name' => 'page#classificationDirectory', 'url' => '/catalogue/classifications', 'verb' => 'GET'],
         ['name' => 'page#publisherDirectory', 'url' => '/catalogue/publishers', 'verb' => 'GET'],
         ['name' => 'page#publisherSuggestions', 'url' => '/catalogue/publisher-suggestions', 'verb' => 'GET'],
         ['name' => 'page#subjectSuggestions', 'url' => '/catalogue/subject-suggestions', 'verb' => 'GET'],

@@ -12,7 +12,7 @@ export function encodePresence(values) {
 }
 
 export function catalogueFormParams(params, activeFilters, appliedQuery) {
-  for (const key of ['share', 'sharedFolder', 'shelf', 'statistic', 'presence','rules']) {
+  for (const key of ['share', 'sharedFolder', 'shelf', 'classificationBranch', 'statistic', 'presence','rules']) {
     if (activeFilters[key]) params.set(key, activeFilters[key])
     else params.delete(key)
   }
