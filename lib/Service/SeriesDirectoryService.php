@@ -26,20 +26,19 @@ final class SeriesDirectoryService {
             INNER JOIN *PREFIX*library_files f ON f.id=i.library_file_id AND f.user_id=i.user_id AND f.scan_status<>'missing'
             WHERE l.user_id=s.user_id AND l.series_id=s.id";
         if ($unused) {
-            $where .= " AND NOT EXISTS (SELECT 1 $visible)";
+            $where .= " AND NOT EXISTS (SELECT 1 $links)";
         } elseif ($linkedOnly) {
             $where .= " AND EXISTS (SELECT 1 $visible)";
         }
         $count = $unused ? '0' : "(SELECT COUNT(*) $visible)";
-        $linkedCount = $unused ? ", (SELECT COUNT(DISTINCT l.item_id) $links) AS linked_book_count" : '';
-        $list = $this->rows("SELECT s.id,s.display_name,s.revision,$count AS book_count$linkedCount FROM *PREFIX*library_series s WHERE "
+        $list = $this->rows("SELECT s.id,s.display_name,s.revision,$count AS book_count FROM *PREFIX*library_series s WHERE "
             . $where . ' ORDER BY ' . $order . ' LIMIT 51 OFFSET ' . (($page - 1) * 50), $params);
         $entries = array_slice($list, 0, 50);
         if ($unused) {
-            $candidates = array_filter($entries, static fn(array $entry): bool => (int)$entry['linked_book_count'] === 0);
-            $protected = $candidates === [] ? [] : $this->protectedSeriesIds($uid, array_map('intval', array_column($candidates, 'id')));
+            $protected = $entries === [] ? [] : $this->protectedSeriesIds($uid, array_map('intval', array_column($entries, 'id')));
             foreach ($entries as &$entry) {
-                $entry['canRemove'] = (int)$entry['linked_book_count'] === 0 && !isset($protected[(int)$entry['id']]);
+                $entry['linked_book_count'] = 0;
+                $entry['canRemove'] = !isset($protected[(int)$entry['id']]);
             }
             unset($entry);
         } elseif ($previews) {

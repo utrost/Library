@@ -859,7 +859,7 @@ Unchanged archive or invalid-metadata warnings remain in Review, but subsequent 
 
 ## Authors (0.3 development)
 
-Open **Authors** in the left navigation. Enter any part of a preferred name, surname or sort name and press Enter or choose **Search**. Authors, Series, Subjects and publisher management accept a single character, a number, or punctuation such as `%` and `_`. A new search or sort starts on page one. The URL keeps the applied search, order and page for your return. Open a name to see its linked books, or use **Unused authors** to find identities without linked books. Lists are paged in groups of 50.
+Open **Authors** in the left navigation. Enter any part of a preferred name, surname or sort name and press Enter or choose **Search**. Authors, Series, Subjects and publisher management accept a single character, a number, or punctuation such as `%` and `_`. A new search or sort starts on page one. The URL keeps the applied search, order and page for your return. Open a name to see its linked books, or use **Directory entries** to choose **With books**, **Unused** or **All**. **Unused** shows authors without any book assignments. Lists are paged in groups of 50.
 
 Choose **Edit author** to set the preferred name, sort name and optional given/family names. A sort name such as “Doe, John” controls directory ordering; it does not automatically change the preferred name. Help is available from the label's help control. Save updates the shared identity; original credits and ebook files are preserved. If another tab changed the author, your draft stays available while you reload the latest revision.
 
@@ -908,7 +908,7 @@ Interactive operations are limited to 500 books and an 8 MiB undo payload. A who
 
 ### Remove an unused author
 
-To remove a profile, open **All authors**, turn on **Unused authors**, and choose **Remove unused author**. This only removes the author profile. Library protects profiles with book links, merge redirects, or active undo records.
+To remove a profile, open **All authors**, choose **Unused** under **Directory entries**, and choose **Remove unused author**. This only removes the author profile. Library protects profiles with book links, merge redirects, or active undo records.
 
 ### Author profiles: photo, biography and books
 
@@ -938,7 +938,7 @@ Review pages contain at most 50 books. Books never manually protected or explici
 
 Open **Series** in the left navigation to browse private series identities. A book currently has one linked series and one part label. The linked identity controls catalogue grouping; the imported series name and part remain available as source metadata. Editing a series name changes its preferred display name without rewriting an EPUB or OPF.
 
-The **All series** page shows series with available books by default. Select **Unused series** to see series with zero available books. The list shows any remaining assignments to unavailable books. Choose **Remove unused series** beside a series with no assignments and confirm. Merge redirects and active undo records also protect a series from removal.
+The **All series** page shows series with available books by default. Under **Directory entries**, choose **Unused** to see series without assignments. **All** also includes series whose only books are unavailable. Choose **Remove unused series** beside a series with no assignments and confirm. Merge redirects and active undo records also protect a series from removal.
 
 To reorganize books, open a source series and choose **Merge or reassign**. Choose **Reassign selected books** and check the books to move, or explicitly choose **Merge entire series**. An empty reassignment cannot be submitted. Review the exact book count before confirming. A whole merge retires the source identity and redirects later imports of its old name to the destination; a selected-book move leaves both series active. **Recent changes → Undo** is conditional on the affected assignments still matching the applied operation.
 
@@ -957,6 +957,8 @@ Choose **Add filter** in the catalogue sidebar, or open **Filters** on a phone. 
 Choose **Add group** to combine **Match all** and **Match any**. For example, set the outer group to **Match all** and add Language **Is exactly** `de`. Inside a **Match any** group add Author **Is blank** and Subject **Is blank**. Only German-language books missing either field will appear. You can nest groups up to four levels deep. Empty groups have no effect. Removing a group removes its rules together. Saved searches and catalogue links keep the grouping.
 
 Use **Is not blank** to require a value. For text and names, **Does not contain** excludes a book if any value contains the text, ignoring case. For example, Subject **Does not contain** `history` includes books with no subjects. Add Subject **Is not blank** under **Match all** to limit the results to books with subjects.
+
+Use **Does not start with** to exclude a matching prefix from any value, **Ends with** for a literal suffix, or **Is not exactly** for a whole-value exclusion. For example, Publisher **Is not exactly** `Unknown` keeps `Unknown Press` and books with no publisher. For year, date and file size, **At least** and **At most** include the specified boundary.
 
 Within a Subject row, **Includes all of** requires every selected subject. **Includes any of** accepts any selected subject. **Includes none of** excludes a publication if it has even one of them. Choose **Includes topic and narrower subjects** to follow a subject hierarchy. Select an applied row to edit it or use its remove button to drop just that condition.
 

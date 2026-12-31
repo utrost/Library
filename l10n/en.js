@@ -1,6 +1,14 @@
 OC.L10N.register(
     "library",
     {
+        "Does not start with": "Does not start with",
+        "Ends with": "Ends with",
+        "Is not exactly": "Is not exactly",
+        "At least": "At least",
+        "At most": "At most",
+        "With books": "With books",
+        "Unused": "Unused",
+        "Directory entries": "Directory entries",
         "Manage {subject}": "Manage {subject}",
         "Set the scan frequency on each shelf.": "Set the scan frequency on each shelf.",
         "Write eligible edits (existing workflows)": "Write eligible edits (existing workflows)",
@@ -1998,12 +2006,10 @@ OC.L10N.register(
         "Untitled": "Untitled",
         "Untitled publication": "Untitled publication",
         "Unused author removed.": "Unused author removed.",
-        "Unused series": "Unused series",
         "No unused series found.": "No unused series found.",
         "Remove unused series": "Remove unused series",
         "Remove “{series}” from the series directory?": "Remove “{series}” from the series directory?",
         "Unused series removed.": "Unused series removed.",
-        "Unused authors": "Unused authors",
         "Up to 40 accessible indexed books per page. Counts below describe this sample, not the entire folder.": "Up to 40 accessible indexed books per page. Counts below describe this sample, not the entire folder.",
         "Applying filters…": "Applying filters…",
         "Loading results…": "Loading results…",
@@ -2049,10 +2055,6 @@ OC.L10N.register(
         "_%n book uses this source value._::_%n books use this source value._": [
             "%n book uses this source value.",
             "%n books use this source value."
-        ],
-        "_Linked to %n unavailable book_::_Linked to %n unavailable books_": [
-            "Linked to %n unavailable book",
-            "Linked to %n unavailable books"
         ],
         "_%n book_::_%n books_": [
             "%n book",
