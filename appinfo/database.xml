@@ -58,6 +58,7 @@
     <table>
         <name>*dbprefix*library_roots</name>
         <declaration>
+            <field><name>browse_mode</name><type>string</type><length>16</length><notnull>true</notnull><default>mixed</default></field>
             <field><name>shelf_edit_write</name><type>integer</type><notnull>false</notnull></field>
             <field><name>scan_interval</name><type>integer</type><notnull>false</notnull></field>
             <field><name>scan_full_revision</name><type>string</type><length>128</length><notnull>false</notnull></field>

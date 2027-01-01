@@ -189,7 +189,7 @@ final class CatalogueQueryService {
         $limit = max(1, min(12, $limit));
         $qb = $this->db->getQueryBuilder();
         $shelfExpression = $qb->createFunction("COALESCE(NULLIF(r.label, ''), r.path)");
-        $result = $qb->selectAlias($shelfExpression, 'shelf')
+        $result = $qb->select('r.path','r.browse_mode')->selectAlias($shelfExpression, 'shelf')
             ->selectAlias($qb->createFunction('COUNT(i.id)'), 'item_count')
             ->from('library_items', 'i')
             ->innerJoin('i', 'library_files', 'f', $qb->expr()->andX(
@@ -202,7 +202,7 @@ final class CatalogueQueryService {
             ->andWhere($qb->expr()->eq('r.enabled', $qb->createNamedParameter(true, IQueryBuilder::PARAM_BOOL)))
             ->andWhere($qb->expr()->isNull('i.marked_for_deletion_at'))
             ->andWhere($qb->expr()->notIn('f.scan_status', $qb->createNamedParameter(['sidecar', 'missing'], IQueryBuilder::PARAM_STR_ARRAY)))
-            ->groupBy($shelfExpression)
+            ->groupBy($shelfExpression, 'r.path', 'r.browse_mode')
             ->orderBy('item_count', 'DESC')
             ->addOrderBy('shelf', 'ASC')
             ->setMaxResults($limit)
@@ -212,7 +212,7 @@ final class CatalogueQueryService {
         while ($row = $result->fetch()) {
             $shelf = trim((string)($row['shelf'] ?? ''));
             if ($shelf !== '') {
-                $shelves[] = ['shelf' => $shelf, 'itemCount' => (int)($row['item_count'] ?? 0)];
+                $shelves[] = ['shelf' => $shelf, 'path' => $row['path'], 'browseMode' => $row['browse_mode'], 'itemCount' => (int)($row['item_count'] ?? 0)];
             }
         }
         $result->closeCursor();
@@ -264,7 +264,7 @@ final class CatalogueQueryService {
         $limit = max(1, min(200, $limit));
         $qb = $this->db->getQueryBuilder();
         $shelfExpression = $qb->createFunction("COALESCE(NULLIF(r.label, ''), r.path)");
-        $result = $qb->select('r.id', 'r.path')
+        $result = $qb->select('r.id', 'r.path', 'r.browse_mode')
             ->selectAlias($shelfExpression, 'shelf')
             ->selectAlias($qb->createFunction('COUNT(i.id)'), 'item_count')
             ->from('library_roots', 'r')
@@ -280,7 +280,7 @@ final class CatalogueQueryService {
             ))
             ->where($qb->expr()->eq('r.user_id', $qb->createNamedParameter($userId)))
             ->andWhere($qb->expr()->eq('r.enabled', $qb->createNamedParameter(true, IQueryBuilder::PARAM_BOOL)))
-            ->groupBy('r.id', 'r.path', $shelfExpression)
+            ->groupBy('r.id', 'r.path','r.browse_mode', $shelfExpression)
             ->orderBy('shelf', 'ASC')
             ->setMaxResults($limit)
             ->executeQuery();
@@ -302,7 +302,7 @@ final class CatalogueQueryService {
                 ->andWhere($childQb->expr()->notIn('f.scan_status', $childQb->createNamedParameter(['sidecar', 'missing'], IQueryBuilder::PARAM_STR_ARRAY)))
                 ->andWhere($childQb->expr()->like('f.cached_path', $childQb->createNamedParameter($this->escapeLikeParameter($childPrefix) . '%/%')))
                 ->setMaxResults(1)->executeQuery()->fetch();
-            $roots[] = ['id' => 'root-' . $rootId, 'rootId' => $rootId, 'label' => (string)$row['shelf'], 'path' => $rootPath, 'itemCount' => (int)($row['item_count'] ?? 0), 'childCount' => $hasChildren ? 1 : 0, 'hasChildren' => $hasChildren];
+            $roots[] = ['id' => 'root-' . $rootId, 'rootId' => $rootId, 'browseMode' => $row['browse_mode'], 'label' => (string)$row['shelf'], 'path' => $rootPath, 'itemCount' => (int)($row['item_count'] ?? 0), 'childCount' => $hasChildren ? 1 : 0, 'hasChildren' => $hasChildren];
         }
         $result->closeCursor();
         return $roots;
@@ -645,19 +645,23 @@ final class CatalogueQueryService {
         }
     }
 
-    public function publicationDirectory(string $uid, array $filters, string $search, bool $descending, int $page): array {
+    public function publicationDirectory(string $uid, array $filters, string $search, bool $descending, int $page, bool $recordedOnly = false): array {
+        $filters['periodicalOnly'] = '1';
         $qb = $this->catalogueFilteredQueryBuilder($uid, $filters);
-        $this->restrictToPeriodicals($qb);
-        $qb->selectAlias('i.publication', 'label')->addSelect($qb->createFunction('COUNT(DISTINCT i.id) AS publications'))
-            ->andWhere($qb->expr()->neq('i.publication', $qb->createNamedParameter('')))
-            ->groupBy('i.publication');
-        if ($search !== '') $qb->andWhere('LOWER(i.publication) LIKE ' . $qb->createNamedParameter(DirectorySearch::pattern($search, true)) . " ESCAPE '!'");
+        $label = $this->periodicalLabel();
+        $qb->selectAlias($qb->createFunction($label), 'label')
+            ->addSelect($qb->createFunction('COUNT(DISTINCT i.id) AS publications'))
+            ->addSelect($qb->createFunction("MAX(CASE WHEN COALESCE(i.publication,'')<>'' THEN 1 ELSE 0 END) AS recorded"))
+            ->andWhere("$label IS NOT NULL")
+            ->groupBy($qb->createFunction($label));
+        if ($recordedOnly) $qb->andWhere("COALESCE(i.publication,'')<>''");
+        if ($search !== '') $qb->andWhere("LOWER($label) LIKE " . $qb->createNamedParameter(DirectorySearch::pattern($search, true)) . " ESCAPE '!'");
         $order = $descending ? 'DESC' : 'ASC';
-        $result = $qb->orderBy($qb->createFunction('LOWER(i.publication)'), $order)->addOrderBy('i.publication', $order)
+        $result = $qb->orderBy($qb->createFunction("LOWER($label)"), $order)->addOrderBy('label', $order)
             ->setFirstResult(($page-1)*40)->setMaxResults(41)->executeQuery();
         try { $rows = $result->fetchAll(); } finally { $result->closeCursor(); }
         return ['rows'=>array_map(static fn(array $row) => [
-            'label' => $row['label'], 'credits' => [$row['label']], 'publications' => (int)$row['publications'],
+            'label' => $row['label'], 'credits' => (int)$row['recorded'] ? [$row['label']] : [], 'publications' => (int)$row['publications'],
         ], array_slice($rows, 0, 40)),
             'hasNext'=>count($rows) > 40];
     }
@@ -695,6 +699,13 @@ final class CatalogueQueryService {
             $result->closeCursor();
         }
         return $ids;
+    }
+
+    public function isEditablePeriodical(string $uid, int $id): bool {
+        $qb = $this->catalogueFilteredQueryBuilder($uid, ['periodicalOnly'=>'1']);
+        $result = $qb->select('i.id')->andWhere($qb->expr()->eq('i.id', $qb->createNamedParameter($id)))
+            ->andWhere("COALESCE(i.publication,'')<>''")->executeQuery();
+        try { return $result->fetchOne() !== false; } finally { $result->closeCursor(); }
     }
 
     /** Verify exact recorded labels with the same index used by the subject directory. */
@@ -1123,6 +1134,8 @@ final class CatalogueQueryService {
             }
             $owner = $scope['owner'];
             $qb = $this->catalogueFilteredQueryBuilder($owner, $localFilters);
+            // Library-only grants expose metadata, never a label inferred from the owner's Files path.
+            if ($libraryOnly && ($localFilters['periodicalOnly'] ?? '') === '1') $qb->andWhere("COALESCE(i.publication,'')<>''");
             if (isset($filters['_suggestionField'], $filters['_suggestionTerm'])) {
                 $like = $qb->createNamedParameter('%' . str_replace(['!', '%', '_'], ['!!', '!%', '!_'], mb_strtolower($filters['_suggestionTerm'])) . '%');
                 $field = $filters['_suggestionField'];
@@ -1190,6 +1203,9 @@ final class CatalogueQueryService {
                 $qb->selectDistinct(self::CATALOGUE_INTERNAL_COLUMNS);
             } else {
                 $qb->select(self::CATALOGUE_INTERNAL_COLUMNS);
+            }
+            if (($localFilters['periodicalOnly'] ?? '') === '1') {
+                $qb->selectAlias($qb->createFunction($this->periodicalLabel()), 'periodical_label');
             }
             $qb->addSelect($qb->createFunction((string)(int)$grantId . ' AS grant_id'))
                 ->addSelect($qb->createFunction($sortExpressions[0] . ' AS sort_primary'))
@@ -1617,7 +1633,7 @@ final class CatalogueQueryService {
     /**
      * @return array{itemCount:int,datedCount:int,undatedCount:int,earliestYear:string,latestYear:string,issueGroups:array<int, array<string, mixed>>,unknownIssueItems:array<int, array<string, mixed>>,gapRanges:array<int, string>}
      */
-    public function publicationIssueContext(string $userId, string $publication, bool $periodicalOnly = false): array {
+    public function publicationIssueContext(string $userId, string $publication, bool $periodicalOnly = false, array $scope = []): array {
         $publication = trim($publication);
         if ($publication === '') {
             return [
@@ -1632,7 +1648,7 @@ final class CatalogueQueryService {
             ];
         }
 
-        $rows = $this->publicationIssueRows($userId, $publication, $periodicalOnly);
+        $rows = $this->publicationIssueRows($userId, $publication, $periodicalOnly, $scope);
         $datedCount = 0;
         $years = [];
         foreach ($rows as $row) {
@@ -1659,18 +1675,13 @@ final class CatalogueQueryService {
     /**
      * @return array<int, array<string, mixed>>
      */
-    private function publicationIssueRows(string $userId, string $publication, bool $periodicalOnly): array {
-        $qb = $this->db->getQueryBuilder();
+    private function publicationIssueRows(string $userId, string $publication, bool $periodicalOnly, array $scope): array {
+        $filters = ['publication'=>$publication, 'periodicalOnly'=>$periodicalOnly ? '1' : ''] + $scope;
+        $qb = $this->catalogueFilteredQueryBuilder($userId, $filters);
         $qb->select('i.id', 'i.title', 'i.subtitle', 'i.publication_type', 'i.printed_issue', 'i.cover_date_end', 'i.cover_date_label', 'i.publication_date', 'f.cached_path', 'f.extension')
-            ->from('library_items', 'i')
-            ->innerJoin('i', 'library_files', 'f', $qb->expr()->eq('i.library_file_id', 'f.id'))
-            ->where($qb->expr()->eq('i.user_id', $qb->createNamedParameter($userId)))
-            ->andWhere($qb->expr()->eq('i.publication', $qb->createNamedParameter($publication)))
-            ->andWhere($qb->expr()->notIn('f.scan_status', $qb->createNamedParameter(['sidecar', 'missing'], IQueryBuilder::PARAM_STR_ARRAY)))
             ->orderBy($qb->createFunction("CASE WHEN i.publication_date IS NULL OR i.publication_date = '' THEN 1 ELSE 0 END"), 'ASC')
             ->addOrderBy('i.publication_date', 'ASC')
             ->addOrderBy('i.title', 'ASC');
-        if ($periodicalOnly) $this->restrictToPeriodicals($qb);
         $result = $qb->executeQuery();
 
         $rows = [];
@@ -2328,9 +2339,21 @@ final class CatalogueQueryService {
         return $sql;
     }
 
+    /** First folder below the shelf, including for issues nested in year folders. */
+    private function periodicalLabel(): string {
+        $provider = $this->db->getDatabaseProvider();
+        $length = $provider === 'sqlite' ? 'LENGTH' : 'CHAR_LENGTH';
+        $offset = "CASE WHEN r.path='/' THEN 2 ELSE $length(r.path)+2 END";
+        $relative = "SUBSTR(f.cached_path, $offset)";
+        $slash = $provider === 'postgres' ? "STRPOS($relative, '/')" : "INSTR($relative, '/')";
+        $inShelf = "r.path='/' OR (SUBSTR(f.cached_path,1,$length(r.path))=r.path AND SUBSTR(f.cached_path,$length(r.path)+1,1)='/')";
+        return "COALESCE(NULLIF(i.publication,''), CASE WHEN r.browse_mode='periodicals' AND ($inShelf) AND $slash>1
+            THEN SUBSTR($relative, 1, $slash-1) END)";
+    }
+
     private function restrictToPeriodicals(IQueryBuilder $qb): void {
-        $qb->andWhere($qb->expr()->in('i.publication_type',
-            $qb->createNamedParameter(ItemMetadata::PERIODICAL_TYPES, IQueryBuilder::PARAM_STR_ARRAY)));
+        $types = $qb->createNamedParameter(ItemMetadata::PERIODICAL_TYPES, IQueryBuilder::PARAM_STR_ARRAY);
+        $qb->andWhere("(r.browse_mode='periodicals' OR (r.browse_mode='mixed' AND i.publication_type IN ($types)))");
     }
 
     private function applyCatalogueFilters(IQueryBuilder $qb, string $userId, array $filters, ?array $window, ?bool &$boundedLiteralSearch = null, ?bool &$candidatePage = null, bool $defaultVisibility = true): void {
@@ -2353,7 +2376,8 @@ final class CatalogueQueryService {
 
         $publication = trim((string)($filters['publication'] ?? ''));
         if ($publication !== '') {
-            $qb->andWhere($qb->expr()->eq('i.publication', $qb->createNamedParameter($publication)));
+            $column = ($filters['periodicalOnly'] ?? '') === '1' ? $this->periodicalLabel() : 'i.publication';
+            $qb->andWhere($column . ' = ' . $qb->createNamedParameter($publication));
         }
 
         $year = trim((string)($filters['year'] ?? ''));

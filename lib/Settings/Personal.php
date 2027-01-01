@@ -134,6 +134,7 @@ class Personal implements ISettings {
             }
             $rootId = (int)$root['id'];
             $root['publicationCount'] = $publicationCountsByRoot[$rootId] ?? 0;
+            $root['browseUrl'] = $this->urlGenerator->linkToRoute('library.root.browse', ['rootId' => $rootId]);
             $root['rootUpdateUrl'] = $this->urlGenerator->linkToRoute('library.root.update', ['rootId' => $rootId]);
             $root['rootToggleUrl'] = $this->urlGenerator->linkToRoute('library.root.toggle', ['rootId' => $rootId]);
             $root['rootDeleteUrl'] = $this->urlGenerator->linkToRoute('library.root.delete', ['rootId' => $rootId]);

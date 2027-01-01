@@ -300,6 +300,17 @@ $scanStates = [
                                 <span class="library-shelf-actions-label"><?php p($l->t('Shelf settings')); ?></span>
                             </summary>
                             <div class="library-shelf-action-body">
+                                <form method="post" class="library-root-card-actions" action="<?php p($root['browseUrl']); ?>">
+                                    <input type="hidden" name="requesttoken" value="<?php p($_['requesttoken'] ?? ''); ?>">
+                                    <label><?php p($l->t('Browse shelf as')); ?>
+                                        <select name="mode">
+                                            <?php foreach (['mixed'=>$l->t('Mixed'), 'books'=>$l->t('Books'), 'comics'=>$l->t('Comics'), 'periodicals'=>$l->t('Periodicals')] as $value => $caption): ?>
+                                                <option value="<?php p($value); ?>" <?php if ($root['browseMode'] === $value) p('selected'); ?>><?php p($caption); ?></option>
+                                            <?php endforeach; ?>
+                                        </select>
+                                    </label>
+                                    <button type="submit" class="button secondary"><?php p($l->t('Save browsing preference')); ?></button>
+                                </form>
                                 <section class="library-shelf-convention" aria-labelledby="library-convention-<?php p($root['id']); ?>">
                                     <h3 id="library-convention-<?php p($root['id']); ?>"><?php p($l->t('Filing convention')); ?></h3>
                                     <p><strong><bdi><?php p($root['filingConventionName'] ?? $l->t('Use existing filing settings')); ?></bdi></strong></p>

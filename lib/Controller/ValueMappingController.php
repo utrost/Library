@@ -116,7 +116,7 @@ final class ValueMappingController extends Controller {
         }
         $catalogue = Server::get(CatalogueQueryService::class);
         if ($this->request->getParam('field') === 'publication') {
-            $page = $catalogue->publicationDirectory($this->uid(), [], $search, false, 1);
+            $page = $catalogue->publicationDirectory($this->uid(), [], $search, false, 1, recordedOnly: true);
             return new DataResponse(array_column($page['rows'], 'label'));
         }
         $rows = $catalogue->publisherMergeValues($this->uid(), $search);

@@ -227,6 +227,8 @@ class PageController extends Controller {
         $user = $this->userSession->getUser();
         $userId = $user !== null ? $user->getUID() : '';
         $periodicalOnly = $this->request->getParam('periodicalOnly') === '1';
+        $scope = $periodicalOnly ? $this->catalogueFiltersFromRequest() : [];
+        if (!empty($scope['tag'])) $scope['taggedFileIds'] = $this->fileTagService->fileIdsForExactVisibleTag($scope['tag']);
         $this->initialState->provideInitialState('catalogue', $this->buildCatalogueState($userId, [
             'periodicalOnly' => $periodicalOnly ? '1' : '',
             'publication' => $publication,
@@ -234,7 +236,7 @@ class PageController extends Controller {
         ], [
             'discoveryPage' => 'publication',
             'discoveryTitle' => $publication,
-            'publicationIssueContext' => $this->enrichPublicationIssueContextForVue($this->itemService->publicationIssueContext($userId, $publication, $periodicalOnly)),
+            'publicationIssueContext' => $this->enrichPublicationIssueContextForVue($this->itemService->publicationIssueContext($userId, $publication, $periodicalOnly, $scope)),
         ], 'publication'));
 
         return $this->catalogueTemplateResponse();
@@ -312,7 +314,7 @@ class PageController extends Controller {
         if ((string)$this->request->getParam('hydrate', '0') === 'home') {
             $catalogueRootUrl = $this->urlGenerator->linkToRoute('library.page.index');
             $shelves = $userId === '' ? [] : $this->itemService->homeShelfSummaries($userId, 8);
-            foreach ($shelves as &$shelf) $shelf['url'] = $catalogueRootUrl . '?' . http_build_query(['shelf' => $shelf['shelf']]);
+            foreach ($shelves as &$shelf) $shelf['url'] = $catalogueRootUrl . RootService::browseLink(['folder'=>$shelf['path']], $shelf['browseMode']);
             unset($shelf);
             return new JSONResponse([
                 'homeShelves' => [...$this->sharedShelves($userId), ...$shelves],
@@ -322,7 +324,7 @@ class PageController extends Controller {
         if ((string)$this->request->getParam('hydrate', '0') === 'shelves') {
             $catalogueRootUrl = $this->urlGenerator->linkToRoute('library.page.index');
             $tree = $userId === '' ? [] : ($this->shelfCounts?->refresh($userId) ?? $this->itemService->shelfTree($userId, 200));
-            foreach ($tree as &$node) $node['url'] = $catalogueRootUrl . '?' . http_build_query(['folder' => $node['path']]);
+            foreach ($tree as &$node) $node['url'] = $catalogueRootUrl . RootService::browseLink(['folder'=>$node['path']], $node['browseMode']);
             unset($node);
             return new JSONResponse(['shelfTree' => [...$tree, ...$this->sharedShelves($userId)]]);
         }
@@ -749,12 +751,12 @@ class PageController extends Controller {
             } else {
                 $labels = $counts = $editable = [];
                 foreach ($window['items'] as $item) {
-                    $name = (string)$item['publication'];
+                    $name = (string)$item['periodicalLabel'];
                     if ($name === '') continue;
                     $id = 'p:' . $name;
                     $labels[$id] = $name;
                     $counts[$id] = ($counts[$id] ?? 0) + 1;
-                    if ($item['shareOwner'] === $uid) $editable[$id] = [$name];
+                    if ($item['shareOwner'] === $uid && $item['publication'] === $name) $editable[$id] = [$name];
                 }
                 $data = ['labels'=>(object)$labels, 'counts'=>(object)$counts, 'credits'=>(object)$editable];
             }
@@ -978,7 +980,7 @@ class PageController extends Controller {
             $count = $snapshot['counts'][$root['id']] ?? null;
             return ['id' => 'root-' . $root['id'], 'rootId' => (int)$root['id'], 'label' => (string)($root['label'] ?? $path),
                 'path' => $path, 'itemCount' => $count['itemCount'] ?? null, 'hasChildren' => $count['hasChildren'] ?? null,
-                'url' => $catalogueRootUrl . '?' . http_build_query(['folder' => $path])];
+                'url' => $catalogueRootUrl . RootService::browseLink(['folder'=>$path], $root['browseMode'])];
         }, $roots);
         $language = $this->l10nFactory->findLanguage(Application::APP_ID);
 

@@ -2365,7 +2365,11 @@ function upper(value) {
 }
 
 function publicationGroupUrl(name) {
-  return catalogueRootUrl.value + '?' + new URLSearchParams({ publications: '1', groupName: name })
+  const params = new URLSearchParams(location.search)
+  params.delete('periodicalOnly')
+  params.set('publications', '1')
+  params.set('groupName', name)
+  return catalogueRootUrl.value + '?' + params
 }
 function publicationLandingUrl(publication) {
   const summary = publicationSummaries.value.find((entry) => entry.publication === publication)

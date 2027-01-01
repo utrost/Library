@@ -132,10 +132,11 @@ onBeforeUnmount(() => request?.abort())
   <section :class="['library-panel', 'library-' + field + '-directory']">
     <GroupPublications v-if="focus" :label="focus" :back-label="title" :results-url="publications(focus)" :catalogue-url="catalogueUrl" @back="backToDirectory">
       <RecordedGroupActions v-if="mayEdit && focusedRow?.credits?.length" :row="focusedRow" :field="field" :request-token="requestToken" />
-      <a v-if="!isPublisher && focusedRow?.credits?.length && !shared && !filters?.folder && !filters?.shelf" :href="generateUrl('/apps/library/publications/' + encodeURIComponent(focus)) + '?periodicalOnly=1'">{{ t('library', 'Browse issues') }}</a>
+      <a v-if="!isPublisher && focusedRow && !shared" :href="generateUrl('/apps/library/publications/' + encodeURIComponent(focus)) + '?' + scope + '&amp;periodicalOnly=1'">{{ t('library', 'Browse issues') }}</a>
     </GroupPublications>
     <header v-else class="directory-heading"><h1>{{ title }}</h1></header>
-    <p v-if="!focus && !isPublisher">{{ t('library', 'Magazines and journals are grouped by their publication name. Set the type and publication name in item details.') }}</p>
+    <p v-if="!focus && !isPublisher">{{ t('library', 'Periodicals use the recorded publication name, or the first folder on a Periodicals shelf. Mixed shelves include named magazines and journals.') }}</p>
+    <a v-if="!focus && !isPublisher && (scope.has('folder') || scope.has('shelf'))" :href="catalogueUrl + '?' + scope">{{ t('library', 'All publications') }}</a>
     <DirectorySearchForm v-if="!focus" :kind="field" :label="isPublisher ? t('library', 'Search publishers') : t('library', 'Search periodicals')" v-model:query="query" v-model:sort="sort" @search="submit" />
     <p v-if="mayEdit && isPublisher && !focus" class="directory-toolbar">
       <a :href="mappings">{{ t('library', 'Group spellings and translations') }}</a>
