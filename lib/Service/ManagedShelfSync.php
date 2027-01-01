@@ -166,7 +166,7 @@ final class ManagedShelfSync {
                 !isset($e['decisions'][$field][1]) || $e['decisions'][$field][1] !== $issue['token'],
                 ARRAY_FILTER_USE_BOTH);
             $r['differences']=ShelfDirection::embedded($p['sync_mode']) ? array_filter($e['base'] ?? [],
-                static fn(array $pair): bool=>in_array($pair['state'] ?? '', ['external','keep'],true) && $pair['catalogue']!==$pair['file']) : [];
+                static fn(array $pair, string $field): bool=>in_array($pair['state'] ?? '', ['external','keep'],true) && !ShelfFieldMerge::sameValues($field,$pair['catalogue'],$pair['file']), ARRAY_FILTER_USE_BOTH) : [];
             $r['error']=$e['error'] ?? null;
             $r['locate']=$r['scan_status']==='missing' && (!ShelfDirection::embedded($p['sync_mode']) || $r['error']==='locate_source');
             if ($r['status']==='missing' || $r['error']==='locate_source') $r['fields']=[];
@@ -608,7 +608,7 @@ final class ManagedShelfSync {
             if (((!$exportPdfField && $pdfSources) || isset($other['_ambiguous'][$field])) && !in_array($action,['keep','external'],true)) $action=$pdf && !isset($other['_ambiguous'][$field]) ? 'pdf_sources_disagree' : 'source_values_disagree';
             $importValues=ShelfFieldMerge::values($field,$importSource[$field] ?? null);
             if ($action==='import' && $importValues===[] && $field==='title') $action='required_title';
-            if ($action==='write' && $field==='authors' && $c!==array_column($item['canonicalAuthors'] ?? [],'name')) $action='credit_identity_changed';
+            if ($action==='write' && $field==='authors' && !ShelfFieldMerge::sameValues('authors',$c,array_column($item['canonicalAuthors'] ?? [],'name'))) $action='credit_identity_changed';
             $canWrite=in_array($field,$writableFields,true);
             if (!$canWrite && ($action==='write' || ($action==='initial' && ($flow==='export' || $f===[]))
                 || ($flow==='export' && $action==='conflict'))) $action='keep';
@@ -772,6 +772,12 @@ final class ManagedShelfSync {
             [json_encode($e,JSON_THROW_ON_ERROR),$writes,$imports,$uid,$id,$row['root_id'],$row['epoch']]);
     }
 
+    private function subjectDifference(array $values, array $removed): array {
+        $keys = array_flip(array_map(\OCA\Library\Metadata\UnicodeText::nfc(...), $removed));
+        return array_values(array_filter($values, static fn(string $value): bool =>
+            !isset($keys[\OCA\Library\Metadata\UnicodeText::nfc($value)])));
+    }
+
     private function verifyPlannedField(File $node, ?File $side, array $plan, string $field, array $pair, array $oldSubjects): array {
         $fileValue = $pair['catalogue'];
         foreach ($plan['destinations'] as $destination) {
@@ -786,16 +792,22 @@ final class ManagedShelfSync {
             $after = ShelfFieldMerge::values($field,$review['after'][$field]);
             $expectedAfter = $pair['catalogue'];
             if ($field === 'subjects') {
-                $before = array_values(array_diff($before,$review['before']['inheritedSubjects'] ?? []));
-                $after = array_values(array_diff($after,$review['after']['inheritedSubjects'] ?? []));
+                $before = $this->subjectDifference($before,$review['before']['inheritedSubjects'] ?? []);
+                $after = $this->subjectDifference($after,$review['after']['inheritedSubjects'] ?? []);
                 if ($plan['subjectPolicy']['parents'] || !empty($review['before']['inheritedSubjects'])) {
-                    $expectedAfter = ShelfFieldMerge::values('subjects',array_merge($pair['catalogue'],array_diff($before,$oldSubjects)));
+                    $expectedAfter = ShelfFieldMerge::values('subjects',array_merge($pair['catalogue'],$this->subjectDifference($before,$oldSubjects)));
                 }
                 if ($primary || $after) $fileValue = $after;
             }
             $observed = $primary ? ($pair['embedded'] ?? $pair['file']) : $pair['file'];
             // An export PDF review may display the stale Info value or the stale XMP value.
-            $observedAlternative=isset($pair['pdfSources']) && in_array([implode('; ',$before)],$pair['pdfSources'],true);
+            $observedAlternative=false;
+            foreach ($pair['pdfSources'] ?? [] as $sourceValues) {
+                if (ShelfFieldMerge::sameValues($field,[implode('; ',$before)],$sourceValues)) {
+                    $observedAlternative=true;
+                    break;
+                }
+            }
             if ((!$observedAlternative && ($before !== [] || isset($pair['embedded'])) && !ShelfFieldMerge::sameValues($field,$before,$observed)) ||
                 !ShelfFieldMerge::sameValues($field,$after,$expectedAfter)) throw new \DomainException('unrepresentable_field');
         }

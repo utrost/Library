@@ -201,7 +201,7 @@ public function parseOpfMetadata(string $opfXml, string $source): array {
         if (!isset($subtitleIds[(string)$part['id']])) { $metadata['title']=trim((string)$part); break; }
     }
     if ($subtitles) $metadata['subtitle']=$subtitles[0];
-    if (count(array_unique($subtitles))>1) $metadata['_ambiguous']['subtitle']=['embedded'=>$subtitles];
+    if (count(array_unique(array_map(UnicodeText::nfc(...), $subtitles)))>1) $metadata['_ambiguous']['subtitle']=['embedded'=>$subtitles];
 
     $description = $this->firstXmlValue($dc->description ?? null);
     if ($description !== null) {
@@ -343,7 +343,7 @@ private function extractSeries(\SimpleXMLElement $xml, array &$metadata): ?array
     }
     foreach ($variants as $field=>$entries) {
         $distinct=array_values(array_unique($entries));
-        if (count($distinct)>1) $metadata['_ambiguous'][$field]=['embedded'=>$distinct];
+        if (count(array_unique(array_map(UnicodeText::nfc(...), $distinct)))>1) $metadata['_ambiguous'][$field]=['embedded'=>$distinct];
     }
     // Preserve the existing Calibre-name precedence and keep its position paired
     // with that name. A missing position stays unknown (never implicitly book 1).
