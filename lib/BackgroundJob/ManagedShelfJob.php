@@ -24,5 +24,8 @@ final class ManagedShelfJob extends TimedJob {
         return parent::getInterval();
     }
 
-    protected function run($argument): void { $this->sync->background(drainSeconds: self::DRAIN_SECONDS); $this->quality->background(); }
+    protected function run($argument): void {
+        $this->sync->background(drainSeconds: self::DRAIN_SECONDS);
+        $this->quality->background();
+    }
 }
