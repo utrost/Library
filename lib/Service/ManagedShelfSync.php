@@ -280,7 +280,8 @@ final class ManagedShelfSync {
         } catch (\Throwable $e) { $this->db->rollBack(); throw $e; }
     }
 
-    public function background(int $limit=24): int {
+    public function background(int $limit=24, int $drainSeconds=0): int {
+        $deadline=hrtime(true)+max(0,$drainSeconds)*1_000_000_000;
         $limit=max(1,min(100,$limit));
         \OCP\Server::get(ShelfMountAccess::class)->probeDue();
         $this->rollout->discover();
@@ -288,12 +289,25 @@ final class ManagedShelfSync {
         $plans=$this->db->executeQuery('SELECT user_id,id FROM *PREFIX*library_roots WHERE enabled=TRUE AND sync_plan IS NOT NULL ORDER BY id LIMIT 8')->fetchAllAssociative();
         foreach ($plans as $plan) $this->advanceInitial($plan['user_id'],(int)$plan['id']);
         foreach ($roots as $r) $this->discover($r['user_id'],(int)$r['id']);
-        $rows=(new ShelfWorkQueue($this->db))->due($limit,time());
-        foreach ($rows as $r) {
-            try { $this->process($r['user_id'],(int)$r['item_id']); }
-            catch (\OCP\Lock\LockedException|\OutOfBoundsException) { continue; }
-        }
-        return count($rows);
+        $queue=new ShelfWorkQueue($this->db);
+        $attempted=0;
+        $previous=[];
+        do {
+            $rows=$queue->due($limit,time());
+            $current=[];
+            foreach ($rows as $r) {
+                $id=(int)$r['item_id'];
+                // A locked or otherwise unchanged row may still be due. Yield to the next dispatch.
+                if (isset($previous[$id])) continue;
+                $current[$id]=true;
+                $attempted++;
+                try { $this->process($r['user_id'],$id); }
+                catch (\OCP\Lock\LockedException|\OutOfBoundsException) {}
+                if ($drainSeconds>0 && hrtime(true)>=$deadline) return $attempted;
+            }
+            $previous=$current;
+        } while ($current && count($rows)===$limit && hrtime(true)<$deadline);
+        return $attempted;
     }
 
     public function process(string $uid,int $id): void {
