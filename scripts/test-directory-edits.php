@@ -1,0 +1,116 @@
+<?php
+declare(strict_types=1);
+// Run with PHP CLI on a disposable Nextcloud test installation with Library enabled.
+if (PHP_SAPI !== 'cli' || getenv('LIBRARY_DISPOSABLE_FIXTURE') !== '1') exit(2);
+define('OC_CONSOLE', true);
+require '/var/www/html/lib/base.php';
+
+use OCA\Library\Service\{CatalogueQueryService, CurationJobService, FileSyncRuns, ItemService, LibraryScanner, MetadataValueMappingService, RootService,
+    SeriesAssignmentService, SeriesDirectoryService, SeriesStorageService};
+use OCP\{Files\IRootFolder, IDBConnection, IUserManager, IUserSession, Server};
+
+set_exception_handler(static function (Throwable $error): void {
+    file_put_contents('php://stderr', $error->getMessage().PHP_EOL.$error->getTraceAsString().PHP_EOL);
+    exit(1);
+});
+
+function check(bool $ok, string $message): void {
+    if (!$ok) throw new RuntimeException($message);
+}
+function reject(callable $work, string $reason): void {
+    try { $work(); } catch (DomainException $error) {
+        check($error->getMessage() === $reason, $error->getMessage());
+        return;
+    }
+    throw new RuntimeException("Expected $reason");
+}
+function fixtureBook(string $title, string $publisher, string $subject, string $series): string {
+    $file = tempnam(sys_get_temp_dir(), 'library-dir-');
+    try {
+        $zip = new ZipArchive();
+        $zip->open($file, ZipArchive::OVERWRITE);
+        $zip->addFromString('META-INF/container.xml', '<container><rootfiles><rootfile full-path="book.opf"/></rootfiles></container>');
+        $zip->addFromString('book.opf', '<package xmlns="http://www.idpf.org/2007/opf" xmlns:dc="http://purl.org/dc/elements/1.1/"><metadata>'
+            . "<dc:title>$title</dc:title><dc:publisher>$publisher</dc:publisher><dc:subject>$subject</dc:subject><dc:subject>Keep</dc:subject>"
+            . '<meta name="calibre:series" content="'.$series.'"/><meta name="calibre:series_index" content="2.5"/></metadata></package>');
+        $zip->close();
+        return file_get_contents($file);
+    } finally { unlink($file); }
+}
+
+$db = Server::get(IDBConnection::class);
+check(!(int)$db->executeQuery("SELECT COUNT(*) FROM *PREFIX*library_curation_jobs WHERE status IN ('preparing','applying','undoing') AND expires_at>?", [time()])->fetchOne(), 'Test worker requires an idle fixture');
+$uid = 'directory-test-'.bin2hex(random_bytes(6));
+$user = Server::get(IUserManager::class)->createUser($uid, bin2hex(random_bytes(24)));
+try {
+    Server::get(IUserSession::class)->setUser($user);
+    $folder = Server::get(IRootFolder::class)->getUserFolder($uid)->newFolder('Directory');
+    foreach ([['First','Press A','Red','One'], ['Second','Press B','Blue','Two']] as $args) {
+        $folder->newFile($args[0].'.epub', fixtureBook(...$args));
+    }
+    $root = Server::get(RootService::class)->saveRoot($uid, '/Directory', 'Directory');
+    Server::get(LibraryScanner::class)->scan($uid, $root['id']);
+    $jobs = Server::get(CurationJobService::class);
+    $catalogue = Server::get(CatalogueQueryService::class);
+    $rid = static fn() => bin2hex(random_bytes(16));
+    $first = (int)$db->executeQuery('SELECT id FROM *PREFIX*library_items WHERE user_id=? AND title=?', [$uid,'First'])->fetchOne();
+    $items = Server::get(ItemService::class);
+    $book = static fn() => $items->findItem($uid, $first);
+    $advance = static function(string $id, string $until) use ($jobs, $uid): void {
+        for ($i=0; $i<12; $i++) {
+            if ($jobs->show($uid,$id)['status'] === $until) return;
+            $jobs->advance();
+        }
+        throw new RuntimeException("Did not reach $until");
+    };
+    $apply = static function(array $job) use ($advance, $jobs, $uid): void {
+        $advance($job['id'], 'review');
+        $jobs->control($uid, $job['id'], 'approve');
+        $advance($job['id'], 'complete');
+        check($jobs->show($uid,$job['id'])['rows'][0]['status'] === 'applied', 'Job did not apply');
+    };
+    $row = $catalogue->publisherDirectory($uid, [], 'Press A', false, 1)['rows'][0];
+    check($row['credits'] === ['Press A'], 'Publisher row exposes exact editable credit');
+    $window = Server::get(MetadataValueMappingService::class)->sharedPublisherCounts($uid, [
+        ['publisher'=>'Press A'], ['publisher'=>'Shared only','shareOwner'=>'foreign-owner'],
+    ]);
+    check(array_values((array)$window['credits']) === [['Press A']], 'Shared directories expose edit actions only for owned credits');
+    reject(fn() => $jobs->createPublisherRename($uid, 'Press A', 'Press B', $rid()), 'publisher_name_exists');
+    reject(fn() => $jobs->createPublisherRename($uid.'-other', 'Press A', 'New', $rid()), 'metadata_merge_selection_changed');
+    reject(fn() => $jobs->createPublisherMerge($uid, ['Press A'], 'Missing', $rid()), 'metadata_merge_selection_changed');
+    $request = $rid();
+    $rename = $jobs->createPublisherRename($uid, 'Press A', 'Press a', $request);
+    check($jobs->createPublisherRename($uid, 'Press A', 'Press a', $request)['id'] === $rename['id'], 'Retry duplicated preview');
+    check($book()['publisher'] === 'Press A' && $rename['count'] === 1, 'Preview must preserve book');
+    $advance($rename['id'], 'review');
+    $second = (int)$db->executeQuery('SELECT id FROM *PREFIX*library_items WHERE user_id=? AND title=?', [$uid,'Second'])->fetchOne();
+    $items->updateItem($uid, $second, ['publisher'=>'Press a']);
+    reject(fn() => $jobs->control($uid, $rename['id'], 'approve'), 'publisher_name_exists');
+    $items->updateItem($uid, $second, ['publisher'=>'Press B']);
+    $apply($rename);
+    check($book()['publisher'] === 'Press a', 'Case-only rename');
+    check($jobs->appliedDirectoryItems($uid, $rename['id'], 'publisher') === [$first], 'File review selects applied book');
+    $fileReview = Server::get(FileSyncRuns::class)->previewDirectoryEdits($uid, [$first], 'publisher');
+    check($fileReview !== '', 'Create a separate publisher file comparison');
+    reject(fn() => $jobs->appliedDirectoryItems($uid, $rename['id'], 'subjects'), 'invalid_transition');
+    $apply($jobs->createPublisherMerge($uid, ['Press a'], 'Press B', $rid()));
+    check($book()['publisher'] === 'Press B', 'Publisher merge');
+    $apply($jobs->create($uid, [], ['field'=>'subjects','mode'=>'replace','value'=>['Red','Ruby']], $rid(), [], true));
+    $apply($jobs->createSubjectMerge($uid, ['Ruby','Blue'], 'Blue', $rid()));
+    check(in_array('Keep', $book()['subjects'], true) && in_array('Blue', $book()['subjects'], true)
+        && !in_array('Ruby', $book()['subjects'], true), 'Subject merge preserves other subjects');
+    $storage = Server::get(SeriesStorageService::class);
+    $storage->advance($uid);
+    $directory = Server::get(SeriesDirectoryService::class);
+    $series = array_column($directory->directory($uid)['series'], null, 'display_name');
+    $one = (int)$series['One']['id'];
+    $two = (int)$series['Two']['id'];
+    $directory->update($uid, $one, (int)$series['One']['revision'], 'First series', '');
+    $moves = Server::get(SeriesAssignmentService::class);
+    $review = $moves->preview($uid, $one, $two);
+    check($review['bookCount'] === 1 && $review['source'] === 'First series', 'Series rename and merge preview');
+    $moves->apply($uid, $one, $two, [], $review['token']);
+    $link = $db->executeQuery('SELECT series_id,part_number FROM *PREFIX*library_item_series WHERE user_id=? AND item_id=? AND slot=0',[$uid,$first])->fetchAssociative();
+    check((int)$link['series_id'] === $two && $link['part_number'] === '2.5', 'Series merge preserves part number');
+    echo "Publisher, subject and series edit and merge checks passed.\n";
+} finally { $user->delete(); }

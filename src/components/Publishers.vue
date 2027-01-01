@@ -2,11 +2,12 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { generateUrl } from '@nextcloud/router'
 import { n, t } from '@nextcloud/l10n'
+import PublisherActions from './PublisherActions.vue'
 import DirectoryPagination from './DirectoryPagination.vue'
 import DirectoryRow from './DirectoryRow.vue'
 import DirectorySearchForm from './DirectorySearchForm.vue'
 
-const props = defineProps({ catalogueUrl: String, filters: Object, mayEdit: Boolean })
+const props = defineProps({ catalogueUrl: String, filters: Object, mayEdit: Boolean, requestToken: String })
 const params = new URLSearchParams(location.search)
 const query = ref(params.get('findPublisher') || '')
 const search = ref(query.value)
@@ -23,6 +24,7 @@ const failed = ref(false)
 const cursor = ref('')
 const labels = ref(new Map())
 const counts = ref(new Map())
+const credits = ref(new Map())
 let grantScope = ''
 let windows = 0
 const restoreWindows = Math.max(1, Number(history.state?.publisherWindows) || 1)
@@ -30,7 +32,7 @@ let request
 
 const matches = computed(() => {
   const term = search.value.toLocaleLowerCase()
-  return Array.from(labels.value, ([id, label]) => ({ label, publications: counts.value.get(id) || 0 }))
+  return Array.from(labels.value, ([id, label]) => ({ label, credits: credits.value.get(id), publications: counts.value.get(id) || 0 }))
     .filter(row => row.label.toLocaleLowerCase().includes(term))
     .sort((a, b) => (sort.value === 'name_desc' ? -1 : 1) * a.label.localeCompare(b.label))
 })
@@ -76,12 +78,16 @@ async function load() {
       if (grantScope && grantScope !== data.scope) {
         labels.value.clear()
         counts.value.clear()
+        credits.value.clear()
         windows = 0
       }
       grantScope = data.scope
       shared.value = true
       for (const [id, label] of Object.entries(data.labels)) labels.value.set(id, label)
       for (const [id, count] of Object.entries(data.counts)) counts.value.set(id, (counts.value.get(id) || 0) + count)
+      for (const [id, names] of Object.entries(data.credits || {})) {
+        credits.value.set(id, [...new Set([...(credits.value.get(id) || []), ...names])])
+      }
       cursor.value = data.nextCursor
       windows++
       history.replaceState({ ...history.state, publisherWindows: windows }, '', location.href)
@@ -118,6 +124,9 @@ onBeforeUnmount(() => request?.abort())
       <DirectoryRow v-for="row in rows" :key="row.label">
         <template #name><a class="directory-name" :href="publications(row.label)"><bdi>{{ row.label }}</bdi></a></template>
         <template #count><span>{{ n('library', '%n publication', '%n publications', Number(row.publications)) }}</span></template>
+        <template v-if="mayEdit && row.credits?.length" #controls>
+          <PublisherActions :row="row" :request-token="requestToken" :catalogue-url="catalogueUrl" :mappings-url="mappings" />
+        </template>
       </DirectoryRow>
     </ul>
     <p v-if="!loading && !failed && !cursor && !rows.length">{{ t('library', 'No matches found.') }}</p>

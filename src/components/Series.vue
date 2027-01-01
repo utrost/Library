@@ -135,7 +135,24 @@ async function removeUnused(entry) {
   finally { removing.value = false }
 }
 async function changeConflictPage(next) { conflictPage.value = next; await load(page.value) }
-onMounted(async () => { if (selectedId) { await load(Math.max(1, Math.min(100000, Number(new URLSearchParams(location.search).get('bookPage')) || 1))); if (location.hash === '#series-books') { await nextTick(); document.getElementById('series-books')?.scrollIntoView() } } else { try { await loadAuxiliary() } catch (e) { error.value = e.message } } })
+onMounted(async () => {
+  if (!selectedId) {
+    try { await loadAuxiliary() } catch (e) { error.value = e.message }
+    return
+  }
+  await load(Math.max(1, Math.min(100000, Number(viewQuery.get('bookPage')) || 1)))
+  if (data.value?.series && !data.value.series.merged_into) {
+    if (location.hash === '#edit-series') edit()
+    if (location.hash === '#merge-series') {
+      assigning.value = true
+      changeAssignmentMode('merge')
+    }
+  }
+  if (location.hash === '#series-books') {
+    await nextTick()
+    document.getElementById('series-books')?.scrollIntoView()
+  }
+})
 defineExpose({
   data, bookView, appliedBookSearch, busy,
   reload: () => load(page.value),
@@ -169,7 +186,12 @@ defineExpose({
     <template v-if="!selectedId">
       <a :href="catalogueUrl+'?quality=1&creditReview=series'">{{ t('library','Review imported series names') }}</a>
       <DirectoryBrowser ref="directory" kind="series" collection="series" :request="request" :catalogue-url="catalogueUrl" :search-label="t('library', 'Search series')" :search-help="t('library', 'Search any part of the series name.')" :empty-label="t('library', 'No series found yet.')" show-scope :unused-empty-label="t('library', 'No unused series found.')" @loaded="directoryLoaded" @busy="busy = $event">
-        <template #actions="{ entry, unused }">
+        <template #actions="{ entry, unused, href }">
+          <details class="directory-actions">
+            <summary :aria-label="t('library', 'Actions for {name}', { name: entry.display_name }, { escape: false })">{{ t('library', 'Actions') }}</summary>
+            <a :href="href + '#edit-series'">{{ t('library', 'Edit series') }}</a>
+            <a :href="href + '#merge-series'">{{ t('library', 'Merge entire series') }}</a>
+          </details>
           <button v-if="unused && entry.canRemove" type="button" :disabled="busy || removing || data?.migration.pending || data?.migration.failed" @click="removeUnused(entry)">{{ t('library', 'Remove unused series') }}</button>
         </template>
       </DirectoryBrowser>
@@ -184,7 +206,7 @@ defineExpose({
       <p v-if="data.series.merged_into"><a :href="`${catalogueUrl}?series=1&seriesId=${data.series.merged_into}`">{{ t('library', 'Open merged series') }}</a></p>
       <p v-if="data.series.description && !editing" class="series-description" dir="auto">{{ data.series.description }}</p>
       <p v-if="data.bookCount"><a :href="`${catalogueUrl}?seriesId=${selectedId}`">{{ t('library', 'Browse this series in the catalogue') }}</a></p>
-      <button v-if="!editing && !data.series.merged_into" :disabled="busy" @click="edit">{{ t('library', 'Edit series') }}</button>
+      <button v-if="!editing && !assigning && !data.series.merged_into" :disabled="busy" @click="edit">{{ t('library', 'Edit series') }}</button>
       <form v-if="editing" class="series-editor" @submit.prevent="save">
         <label for="series-name">{{ t('library', 'Preferred name') }} <LabelHelp :text="t('library', 'Renaming this shared series changes its display name; the original text in each book stays unchanged.')" /></label>
         <input id="series-name" v-model="draft.name" maxlength="255" required :disabled="busy" />

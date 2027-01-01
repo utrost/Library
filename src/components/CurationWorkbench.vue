@@ -147,15 +147,15 @@ async function createSubjectJob(signal) {
   }
   return data
 }
-const canReviewSubjectFiles = computed(() => job.value?.subjectDirectory
+const canReviewDirectoryFiles = computed(() => (job.value?.subjectDirectory || isMergeJob.value)
   && ['complete', 'cancelled'].includes(job.value.status)
   && job.value.counts.some(row => row.status === 'applied' && Number(row.n) > 0))
-function reviewSubjectFiles() {
+function reviewDirectoryFiles() {
   return run(async signal => {
     const response = await fetch(generateUrl('/apps/library/api/file-sync'), {
       method: 'POST', credentials: 'same-origin', signal,
       headers: { 'Content-Type': 'application/json', Accept: 'application/json', requesttoken: props.requestToken },
-      body: JSON.stringify({ action: 'previewSubjectEdits', id: job.value.id }),
+      body: JSON.stringify({ action: job.value.spec.field === 'publisher' ? 'previewPublisherEdits' : 'previewSubjectEdits', id: job.value.id }),
     })
     if (!response.ok) throw new Error(t('library', 'Could not prepare the file comparison. Try again.'))
     emit('subject-files', (await response.json()).id)
@@ -321,7 +321,11 @@ onMounted(() => { if (props.subjectDirectoryEdit) return; if (tab.value === 'job
       <template v-if="job">
         <button v-if="job.spec.writeFiles" type="button" :disabled="!job.hasFileRun" @click="emit('subject-files', job.id)">{{ t('library', 'File write status') }}</button>
         <h3>{{ job.spec.field === 'authors' && job.spec.mode === 'set' ? t('library', 'Replace all authors') : job.spec.field === 'authors' && job.spec.mode === 'replace' ? t('library', 'Replace author') : fieldLabels[job.spec.field] || sourceLabels[job.spec.field] }}<template v-if="job.spec.field === 'subjects'"> · {{ subjectModes[job.spec.mode] }}</template> · {{ statuses[job.status] }}</h3><p>{{ job.prepared }} / {{ job.count }} · {{ t('library', 'Receipts available until') }} {{ new Date(job.expiresAt * 1000).toLocaleDateString() }}</p>
-        <template v-if="isMergeJob">
+        <template v-if="job.spec.rename">
+          <p>{{ t('library', 'Rename publisher') }} · <bdi>{{ job.spec.value[1] }}</bdi> → <bdi>{{ job.spec.value[0] }}</bdi></p>
+          <p>{{ t('library', 'Catalogue only') }} · {{ n('library', '%n book', '%n books', Number(job.count)) }}</p>
+        </template>
+        <template v-else-if="isMergeJob">
           <p>{{ t('library', 'Catalogue only') }} · {{ n('library', '%n book', '%n books', Number(job.count)) }}</p>
           <p>{{ job.spec.field === 'publisher' ? t('library', 'Publisher to keep') : t('library', 'Subject to keep') }} · <bdi>{{ job.spec.value[0] }}</bdi></p>
           <p>{{ job.spec.field === 'publisher' ? t('library', 'Publishers to merge') : t('library', 'Subjects to merge') }} · <bdi>{{ job.spec.value.slice(1).join('; ') }}</bdi></p>
@@ -334,7 +338,7 @@ onMounted(() => { if (props.subjectDirectoryEdit) return; if (tab.value === 'job
         <p v-if="['preparing', 'applying', 'undoing'].includes(job.status)" role="status">{{ t('library', 'The background worker continues while you leave this page. Updates appear automatically.') }}</p>
         <p v-for="count in job.counts" :key="count.status">{{ rowStatus(count.status) }}: {{ count.n }}</p>
         <div class="actions"><button v-if="['preparing', 'applying'].includes(job.status)" type="button" :disabled="busy" @click="control('pause')">{{ t('library', 'Pause') }}</button><button v-if="['paused', 'failed'].includes(job.status)" type="button" :disabled="busy" @click="control('resume')">{{ t('library', 'Resume') }}</button><button v-if="!['complete', 'undone', 'cancelled'].includes(job.status)" type="button" :disabled="busy" @click="control('cancel')">{{ t('library', 'Cancel job') }}</button><button v-if="job.canUndo !== false && ['complete', 'cancelled'].includes(job.status) && job.counts.some(row => row.status === 'applied' && Number(row.n) > 0)" type="button" :disabled="busy" @click="control('undo')">{{ t('library', 'Undo') }}</button><button v-if="['complete', 'cancelled', 'undone', 'review'].includes(job.status)" type="button" :disabled="busy" @click="control('delete')">{{ t('library', 'Delete job') }}</button><button type="button" :disabled="busy" @click="allJobs">{{ t('library', 'All jobs') }}</button></div>
-        <button v-if="canReviewSubjectFiles && !job.spec.directApply" type="button" :disabled="busy" @click="reviewSubjectFiles">{{ t('library', 'Review subject changes in files') }}</button>
+        <button v-if="canReviewDirectoryFiles && !job.spec.directApply" type="button" :disabled="busy" @click="reviewDirectoryFiles">{{ job.spec.field === 'publisher' ? t('library', 'Review publisher changes in files') : t('library', 'Review subject changes in files') }}</button>
         <p v-if="['complete','cancelled','undone'].includes(job.status)">{{ t('library', 'Books changed: {count}', { count: job.counts.filter(row => ['applied','undo_conflict'].includes(row.status)).reduce((sum,row) => sum + Number(row.n), 0) }) }}
           <a href="#organisation-receipt">{{ t('library', 'View receipt') }}</a>
         </p>

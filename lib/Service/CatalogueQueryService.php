@@ -619,7 +619,7 @@ final class CatalogueQueryService {
                     continue;
                 }
                 if (count($rows) === 40) return ['rows' => $rows, 'hasNext' => true];
-                $rows[] = ['label' => (string)$name, 'publications' => $total];
+                $rows[] = ['label' => (string)$name, 'publications' => $total, 'credits' => array_values(array_filter($credits, static fn($credit) => !empty($counts[$credit])))];
             }
         }
         return ['rows' => $rows, 'hasNext' => false];
@@ -646,7 +646,7 @@ final class CatalogueQueryService {
     }
 
     /** Capture the union of the exact source credits, independent of browsing aliases. */
-    public function publisherMergeSnapshot(string $uid, array $labels, int $limit): array {
+    public function publisherMergeSnapshot(string $uid, array $labels, int $limit, bool $rename = false): array {
         $scope = $this->catalogueFilteredQueryBuilder($uid, []);
         $scope->andWhere($scope->expr()->in('i.publisher', $scope->createNamedParameter($labels, IQueryBuilder::PARAM_STR_ARRAY)));
         $result = $scope->selectDistinct('i.publisher')->executeQuery();
@@ -655,9 +655,10 @@ final class CatalogueQueryService {
         } finally {
             $result->closeCursor();
         }
-        if (array_diff($labels, $recorded)) throw new \DomainException('metadata_merge_selection_changed');
-
         $sources = array_slice($labels, 1);
+        if (array_diff($rename ? $sources : $labels, $recorded)) throw new \DomainException('metadata_merge_selection_changed');
+        if ($rename && in_array($labels[0], $recorded, true)) throw new \DomainException('publisher_name_exists');
+
         $query = $this->catalogueFilteredQueryBuilder($uid, []);
         $result = $query->select('i.id', 'i.publisher')
             ->andWhere($query->expr()->in('i.publisher', $query->createNamedParameter($sources, IQueryBuilder::PARAM_STR_ARRAY)))

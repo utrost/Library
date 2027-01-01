@@ -1,5 +1,11 @@
 {
     "translations": {
+        "Review publisher changes in files": "Verlagsänderungen in Dateien prüfen",
+        "Recorded publisher": "Erfasster Verlag",
+        "Rename publisher": "Verlag umbenennen",
+        "New publisher name": "Neuer Verlagsname",
+        "Review books with this recorded publisher across all your shelves.": "Prüfe Bücher mit diesem erfassten Verlag in allen deinen Regalen.",
+        "This publisher already exists. Use Merge publishers to combine the two names.": "Dieser Verlag existiert bereits. Verwende „Verlage zusammenführen“, um die beiden Namen zu verbinden.",
         "Review imported author credits": "Importierte Autorenangaben prüfen",
         "Review imported series names": "Importierte Reihennamen prüfen",
         "The credit contains no letters.": "Die Angabe enthält keine Buchstaben.",

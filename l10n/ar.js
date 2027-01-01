@@ -1,6 +1,12 @@
 OC.L10N.register(
     "library",
     {
+        "Review publisher changes in files": "مراجعة تغييرات الناشر في الملفات",
+        "Recorded publisher": "الناشر المسجّل",
+        "Rename publisher": "إعادة تسمية الناشر",
+        "New publisher name": "اسم الناشر الجديد",
+        "Review books with this recorded publisher across all your shelves.": "راجع الكتب التي تحمل اسم هذا الناشر المسجّل في جميع رفوفك.",
+        "This publisher already exists. Use Merge publishers to combine the two names.": "هذا الناشر موجود بالفعل. استخدم دمج الناشرين للجمع بين الاسمين.",
         "Review imported author credits": "مراجعة أسماء المؤلفين المستوردة",
         "Review imported series names": "مراجعة أسماء السلاسل المستوردة",
         "The credit contains no letters.": "لا يحتوي الاسم على حروف.",
