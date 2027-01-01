@@ -24,6 +24,17 @@ final class CurationJobService {
         return $this->createMerge($uid, 'publisher', [$target, ...$sources], $target, $requestId);
     }
 
+    public function createPublisherRename(string $uid, string $source, string $name, string $requestId): array {
+        $source = $this->mergeLabel($source, false);
+        $name = $this->mergeLabel($name, false);
+        if ($source === '' || $name === '' || $source === $name) {
+            throw new \InvalidArgumentException('invalid_selection');
+        }
+        // Use the reviewed publisher operation for its exact-credit checks, receipts and undo.
+        return $this->createJob($uid, [], ['field'=>'publisher', 'mode'=>'merge', 'rename'=>true, 'value'=>[$name, $source]],
+            $requestId, [], false, merge: true);
+    }
+
     private function mergeLabel(mixed $value, bool $subject): string {
         if ($subject) return SubjectTopics::label($value, multiline: true);
         if (!is_string($value) || !mb_check_encoding($value, 'UTF-8') || preg_match('/[\p{Cc}]/u', $value)) return '';
@@ -61,7 +72,7 @@ final class CurationJobService {
             if ($mappings->sourcesForSelection($uid, 'publisher', $values[0])[0] !== $values[0]) {
                 throw new \DomainException('publisher_merge_target_mapped');
             }
-            return $catalogue->publisherMergeSnapshot($uid, $values, 5000);
+            return $catalogue->publisherMergeSnapshot($uid, $values, 5000, $spec['rename'] ?? false);
         }
         $topics = \OCP\Server::get(SubjectTopics::class);
         if (mb_strtolower($topics->canonical($uid, $values[0])) !== mb_strtolower($values[0])) {
@@ -263,9 +274,12 @@ final class CurationJobService {
         return $out;
     }
     /** Only applied rows in the owner's finished subject directory job can enter file review. */
-    public function appliedSubjectItems(string $uid, string $id): array {
+    public function appliedDirectoryItems(string $uid, string $id, string $field): array {
         $job = $this->job($uid, $id);
-        if (!($job['data']['subjectDirectory'] ?? false) || !in_array($job['status'], ['complete', 'cancelled'], true)) {
+        $spec = $job['data']['spec'];
+        if (!in_array($field, ['publisher', 'subjects'], true) || $spec['field'] !== $field
+            || (!($job['data']['subjectDirectory'] ?? false) && $spec['mode'] !== 'merge')
+            || !in_array($job['status'], ['complete', 'cancelled'], true)) {
             throw new \DomainException('invalid_transition');
         }
         $rows = $this->rows(

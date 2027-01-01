@@ -116,6 +116,10 @@ function openSubjectMerge(labels) {
   curationOpen.value = true
 }
 function openSubjectFileReview(id) {
+  if (!subjectDirectoryEdit.value) {
+    window.location.assign(catalogueRootUrl.value + '?' + new URLSearchParams({ fileSyncRun: id }))
+    return
+  }
   closeCuration()
   showSyncRun(id)
   subjectFileReview.value = true
@@ -2608,7 +2612,7 @@ async function toggleStar(item, event) {
   <Authors v-else-if="isAuthors && !directoryComponent" :settings-url="settingsUrl" :request-token="requestToken" :catalogue-url="catalogueRootUrl" />
   <Series v-else-if="isSeries && !directoryComponent" :request-token="requestToken" :catalogue-url="catalogueRootUrl" />
   <Classifications v-else-if="isClassifications" :catalogue-url="catalogueRootUrl" :filters="activeFilters" />
-  <Publishers v-else-if="isPublishers" :catalogue-url="catalogueRootUrl" :filters="activeFilters" :may-edit="canManageCatalogue" />
+  <Publishers v-else-if="isPublishers" :request-token="requestToken" :catalogue-url="catalogueRootUrl" :filters="activeFilters" :may-edit="canManageCatalogue" />
   <Subjects v-else-if="isSubjects" :request-token="requestToken" :catalogue-url="catalogueRootUrl" :filters="activeFilters" :filter-chips="resettableFilterChips" @edit-subject="openSubjectDirectoryEdit" @merge-subjects="openSubjectMerge" />
   <section v-else-if="showSavedSearches" class="library-panel" aria-labelledby="library-saved-searches-heading">
     <h1 id="library-saved-searches-heading">{{ t('library', 'Saved searches') }}</h1>

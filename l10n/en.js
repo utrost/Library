@@ -1,6 +1,12 @@
 OC.L10N.register(
     "library",
     {
+        "Review publisher changes in files": "Review publisher changes in files",
+        "Recorded publisher": "Recorded publisher",
+        "Rename publisher": "Rename publisher",
+        "New publisher name": "New publisher name",
+        "Review books with this recorded publisher across all your shelves.": "Review books with this recorded publisher across all your shelves.",
+        "This publisher already exists. Use Merge publishers to combine the two names.": "This publisher already exists. Use Merge publishers to combine the two names.",
         "Review imported author credits": "Review imported author credits",
         "Review imported series names": "Review imported series names",
         "The credit contains no letters.": "The credit contains no letters.",

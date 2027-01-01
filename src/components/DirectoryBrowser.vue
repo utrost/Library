@@ -84,7 +84,7 @@ defineExpose({ reload })
         <template #count>
           <a class="directory-count" :class="`${kind}-directory-count`" :href="entryUrl(entry) + (kind === 'genre' ? '' : `#${kind}-books`)">{{ n('library', '%n book', '%n books', Number(entry.book_count)) }}</a>
         </template>
-        <template v-if="unused && $slots.actions" #controls><slot name="actions" :entry="entry" :unused="unused" /></template>
+        <template v-if="$slots.actions && (unused || kind === 'series')" #controls><slot name="actions" :entry="entry" :unused="unused" :href="entryUrl(entry)" /></template>
         <template v-if="entry.books?.length" #previews>
           <div class="directory-previews" :style="{ '--preview-count': Math.min(3, entry.books.length) }">
             <a v-for="book in entry.books" :key="book.id" class="directory-book" :class="`${kind}-directory-book`" :href="bookUrl(book)" :title="book.title">

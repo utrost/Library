@@ -15,6 +15,11 @@ export function poolStrings(source) {
   function visit(node) {
     if (!node || typeof node !== 'object') return
     if (node.type === 'CallExpression') node.arguments.forEach(record)
+    // Vue emits alternate class names and control labels as ternary branches.
+    if (node.type === 'ConditionalExpression') {
+      record(node.consequent)
+      record(node.alternate)
+    }
     if (node.type === 'BinaryExpression' && ['===', '!=='].includes(node.operator)) {
       record(node.left)
       record(node.right)

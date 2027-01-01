@@ -47,10 +47,10 @@ final class FileSyncRuns {
         return $this->freeze($uid,$selection,'previewing',FileWriteOperation::forRequest($input),$refresh);
     }
 
-    /** Freeze the successful catalogue rows for a separate subject-only file comparison. */
-    public function previewSubjectEdits(string $uid, array $ids): string {
-        $selection = (static function () use ($ids): iterable {
-            foreach ($ids as $item) yield $item => ['subjects'];
+    /** Freeze the successful catalogue rows for a separate, single-field file comparison. */
+    public function previewDirectoryEdits(string $uid, array $ids, string $field): string {
+        $selection = (static function () use ($ids, $field): iterable {
+            foreach ($ids as $item) yield $item => [$field];
         })();
         return $this->freeze($uid, $selection);
     }

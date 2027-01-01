@@ -208,6 +208,7 @@ return [
         ['name'=>'curation#jobs', 'url'=>'/api/curation/jobs', 'verb'=>'POST'],
         ['name'=>'page#editOutcomes', 'url'=>'/api/edit-outcomes', 'verb'=>'POST'],
         ['name'=>'curation#create', 'url'=>'/api/curation/jobs/create', 'verb'=>'POST'],
+        ['name'=>'curation#renamePublisher', 'url'=>'/api/curation/jobs/publisher-rename', 'verb'=>'POST'],
         ['name'=>'curation#mergeSubjects', 'url'=>'/api/curation/jobs/subject-merge', 'verb'=>'POST'],
         ['name'=>'curation#show', 'url'=>'/api/curation/jobs/{id}', 'verb'=>'POST'],
         ['name'=>'curation#control', 'url'=>'/api/curation/jobs/{id}/control', 'verb'=>'POST'],

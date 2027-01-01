@@ -102,7 +102,7 @@ final class MetadataValueMappingService {
      * Return readable labels only, with opaque count keys for cross-window joins.
      */
     public function sharedPublisherCounts(string $viewer, array $items): array {
-        $groups = $labels = $counts = [];
+        $groups = $labels = $counts = $editable = [];
         foreach ($items as $item) {
             $raw = (string)($item['publisher'] ?? '');
             if ($raw !== '') {
@@ -122,7 +122,9 @@ final class MetadataValueMappingService {
             $preferred = [];
             foreach ($sources as $index => $raw) {
                 $label = (string)($targets[$keys[$index]] ?? $raw);
-                $labels[$key($label)] = $label;
+                $labelKey = $key($label);
+                $labels[$labelKey] = $label;
+                if ((string)$owner === $viewer) $editable[$labelKey][] = (string)$raw;
                 $preferred[$label] = ($preferred[$label] ?? 0) + $rawCounts[$raw];
             }
             foreach ($preferred as $label => $count) {
@@ -137,7 +139,7 @@ final class MetadataValueMappingService {
                 $counts[$id] = ($counts[$id] ?? 0) + $preferred[$alias['target_value']];
             }
         }
-        return ['labels' => (object)$labels, 'counts' => (object)$counts];
+        return ['labels' => (object)$labels, 'counts' => (object)$counts, 'credits' => (object)$editable];
     }
 
     /** Collapse visible suggestions and expose canonical labels typed by the user. */

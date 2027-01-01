@@ -116,6 +116,10 @@ const topicResultsUrl = computed(() => {
   return url.href
 })
 function edit(row, mode) {
+  if (mode === 'merge') {
+    startMerge(row.label)
+    return
+  }
   emit('edit-subject', {
     label: row.label,
     mode,
@@ -192,11 +196,16 @@ function searchTopics() {
   if (merging.value) void load({ reset: true })
   else refresh()
 }
+function startMerge(label) {
+  topic.value = topicId.value = activeSearch.value = search.value = ''
+  editing.value = false
+  merging.value = true
+  mergeLabels.value = label ? [label] : []
+  void load({ reset: true })
+}
 function toggleMerging() {
-  merging.value = !merging.value
-  mergeLabels.value = []
-  if (merging.value) void load({ reset: true })
-  else restoreLocation()
+  if (merging.value) restoreLocation()
+  else startMerge('')
 }
 function toggleMergeLabel(label) {
   mergeLabels.value = toggleSubject(mergeLabels.value, label)
@@ -445,6 +454,7 @@ onMounted(() => { window.addEventListener('popstate',restoreLocation); void load
     </section>
     <div v-if="topic && focusRecorded && editing && mayEdit" class="subject-tools">
       <button type="button" @click="edit({ label: topic }, 'replace')">{{ t('library', 'Rename subject') }}</button>
+      <button type="button" @click="startMerge(topic)">{{ t('library', 'Merge subjects') }}</button>
       <button type="button" @click="edit({ label: topic }, 'remove')">{{ t('library', 'Remove subject') }}</button>
     </div>
     <form v-if="editing && mayEdit && !merging" class="subject-tools" @submit.prevent="editRelationship(topic || child)">

@@ -34,6 +34,7 @@ const emit = defineEmits(['inspect', 'toggle', 'edit'])
       <details v-if="mayEdit && row.recorded" class="directory-actions">
         <summary :aria-label="t('library', 'Actions for {name}', { name: row.label }, { escape: false })">{{ t('library', 'Actions') }}</summary>
         <button type="button" :aria-label="t('library', 'Rename subject {subject}', { subject: row.label }, { escape: false })" @click="emit('edit', 'replace')">{{ t('library', 'Rename subject') }}</button>
+        <button type="button" @click="emit('edit', 'merge')">{{ t('library', 'Merge subjects') }}</button>
         <button type="button" :aria-label="t('library', 'Remove recorded subject {subject}', { subject: row.label }, { escape: false })" @click="emit('edit', 'remove')">{{ t('library', 'Remove subject') }}</button>
       </details>
     </template>

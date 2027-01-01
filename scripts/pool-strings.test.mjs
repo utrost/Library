@@ -13,3 +13,12 @@ test('pooled comparison strings immediately after return preserve runtime behavi
   assert.match(pooled, /var __libraryPooledString\d+=/)
   assert.equal(runInNewContext(pooled), 'false,true,true')
 })
+
+test('pooled conditional branches preserve both results', () => {
+  const source = `function label(x){return x?"selected-directory-entry":"unselected-directory-entry"}
+    function other(x){return !x?"unselected-directory-entry":"selected-directory-entry"}
+    [label(true),label(false),other(true),other(false)].join(",")`
+  const pooled = poolStrings(source)
+  assert.match(pooled, /var __libraryPooledString\d+=/)
+  assert.equal(runInNewContext(pooled), runInNewContext(source))
+})
