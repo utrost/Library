@@ -3,7 +3,8 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import DirectoryPagination from './DirectoryPagination.vue'
 import DirectorySearchForm from './DirectorySearchForm.vue'
 import SubjectDirectoryRow from './SubjectDirectoryRow.vue'
-import SubjectPublications from './SubjectPublications.vue'
+import DirectoryActions from './DirectoryActions.vue'
+import GroupPublications from './GroupPublications.vue'
 import SubjectDraft from './SubjectDraft.vue'
 import { generateUrl } from '@nextcloud/router'
 import { t } from '@nextcloud/l10n'
@@ -105,16 +106,17 @@ function urlFor(labels = selected.value, extra = {}) {
   url.search = params.toString()
   return url.href
 }
-const topicResultsUrl = computed(() => {
-  if (selected.value.length < 8 || hasSubject(selected.value, topic.value)) return urlFor([...selected.value, topic.value])
+function subjectResultsUrl(label) {
+  if (selected.value.length < 8 || hasSubject(selected.value, label)) return urlFor([...selected.value, label])
   // The legacy subject filter holds eight selections. Intersect the focus as a catalogue rule.
   const url = new URL(urlFor())
   const existing = url.searchParams.get('rules')
   const rows = existing ? [JSON.parse(existing)] : []
-  rows.push({ field: 'subject', op: 'topic', values: [topic.value] })
+  rows.push({ field: 'subject', op: 'topic', values: [label] })
   url.searchParams.set('rules', JSON.stringify({ match: 'all', rows }))
   return url.href
-})
+}
+const topicResultsUrl = computed(() => subjectResultsUrl(topic.value))
 function edit(row, mode) {
   if (mode === 'merge') {
     startMerge(row.label)
@@ -419,8 +421,14 @@ onMounted(() => { window.addEventListener('popstate',restoreLocation); void load
 
 <template>
   <section class="library-panel library-subject-directory">
-    <SubjectPublications v-if="topic && !merging" ref="publications" :key="topicResultsUrl"
-      :label="focusCaption || topic" :results-url="topicResultsUrl" :catalogue-url="catalogueUrl" @back="inspect('')" />
+    <GroupPublications :back-label="t('library', 'All subjects')" v-if="topic && !merging" ref="publications" :key="topicResultsUrl"
+      :label="focusCaption || topic" :results-url="topicResultsUrl" :catalogue-url="catalogueUrl" @back="inspect('')">
+      <DirectoryActions v-if="mayEdit && focusRecorded" :name="focusCaption || topic">
+        <button type="button" @click="edit({ label: topic }, 'replace')">{{ t('library', 'Edit') }}</button>
+        <button type="button" @click="startMerge(topic)">{{ t('library', 'Merge') }}</button>
+        <button type="button" @click="edit({ label: topic }, 'remove')">{{ t('library', 'Remove subject') }}</button>
+      </DirectoryActions>
+    </GroupPublications>
     <header v-else class="directory-heading">
       <h1>{{ t('library', 'Subjects') }}</h1>
       <a class="button primary" :href="urlFor()">{{ t('library', 'Show publications') }}</a>
@@ -452,11 +460,6 @@ onMounted(() => { window.addEventListener('popstate',restoreLocation); void load
         <button type="button" @click="startSetup(true)">{{ t('library', 'Review a subject draft') }}</button>
       </div>
     </section>
-    <div v-if="topic && focusRecorded && editing && mayEdit" class="subject-tools">
-      <button type="button" @click="edit({ label: topic }, 'replace')">{{ t('library', 'Rename subject') }}</button>
-      <button type="button" @click="startMerge(topic)">{{ t('library', 'Merge subjects') }}</button>
-      <button type="button" @click="edit({ label: topic }, 'remove')">{{ t('library', 'Remove subject') }}</button>
-    </div>
     <form v-if="editing && mayEdit && !merging" class="subject-tools" @submit.prevent="editRelationship(topic || child)">
       <label v-if="!topic">{{ t('library', 'Narrower subject') }} <input ref="childInput" v-model="child" required maxlength="255"></label>
       <label>{{ t('library', 'Broader subject') }} <input v-model="parent" maxlength="255"></label>
@@ -487,7 +490,7 @@ onMounted(() => { window.addEventListener('popstate',restoreLocation); void load
       </div>
       <button v-if="nextParents" type="button" :disabled="loading" @click="load({ more: 'parents' })">{{ t('library','More broader subjects') }}</button>
       <ul v-if="visibleBranch.length" class="subject-list directory-rows" :aria-label="topic ? t('library', 'Narrower subjects') : t('library', 'Top-level subjects')">
-        <SubjectDirectoryRow v-for="row in visibleBranch" :key="row.label" branch :row="row" :href="urlFor([...selected, row.label])"
+        <SubjectDirectoryRow v-for="row in visibleBranch" :key="row.label" branch :row="row" :group-href="urlFor(selected, { subjects: '1', topic: row.label, topicId: row.id })" :href="subjectResultsUrl(row.label)"
           :checked="hasSubject(selected, row.label)" :selection-full="selected.length >= 8" :may-edit="mayEdit && !topic"
           :show-filter="!topic && !visibleRows.some(entry => entry.label === row.label)" @inspect="inspect(row.label, row.id)"
           @toggle="toggle(row.label)" @edit="edit(row, $event)" />
@@ -501,7 +504,7 @@ onMounted(() => { window.addEventListener('popstate',restoreLocation); void load
     <p v-if="shared && (nextCursor || nextRelations !== null)" class="library-muted">{{ t('library', 'Counts include the publications checked so far. Continue to count more of this shared catalogue.') }}</p>
     <p v-if="!topic && !rows.length && !branch.length && !loading && !error">{{ t('library', 'No matching subjects.') }}</p>
     <ul v-if="!topic" class="subject-list directory-rows">
-      <SubjectDirectoryRow v-for="row in visibleRows" :key="row.label" :row="row" :href="urlFor([...selected, row.label])"
+      <SubjectDirectoryRow v-for="row in visibleRows" :key="row.label" :row="row" :group-href="urlFor(selected, { subjects: '1', topic: row.label, topicId: row.id })" :href="subjectResultsUrl(row.label)"
         :merging="merging" :checked="hasSubject(merging ? mergeLabels : selected, row.label)"
         :selection-full="(merging ? mergeLabels : selected).length >= 8" :may-edit="mayEdit" show-filter
         @inspect="inspect(row.label)" @toggle="merging ? toggleMergeLabel(row.label) : toggle(row.label)" @edit="edit(row, $event)" />

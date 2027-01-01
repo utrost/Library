@@ -5,7 +5,7 @@ import { n, t } from '@nextcloud/l10n'
 import { detailsUrlWithReturn } from '../details-return.js'
 import BookCollectionItem from './BookCollectionItem.vue'
 
-const props = defineProps({ label: String, resultsUrl: String, catalogueUrl: String })
+const props = defineProps({ label: String, resultsUrl: String, catalogueUrl: String, backLabel: String })
 const emit = defineEmits(['back'])
 const heading = ref(null)
 defineExpose({ focus: () => heading.value?.focus() })
@@ -14,7 +14,8 @@ defineExpose({ focus: () => heading.value?.focus() })
 const controller = new AbortController()
 const previewSize = 12
 const endpoint = generateUrl('/apps/library/catalogue')
-const filters = new URL(props.resultsUrl).searchParams
+const results = new URL(props.resultsUrl, location.href)
+const filters = results.searchParams
 let pageParams = new URLSearchParams(filters)
 pageParams.set('limit', String(previewSize))
 const books = ref([])
@@ -55,7 +56,7 @@ async function load() {
         pageParams.set('hydrate', 'total')
       } else {
         if (pagination.nextUrl && total.value == null) {
-          pageParams = new URL(pagination.nextUrl, props.resultsUrl).searchParams
+          pageParams = new URL(pagination.nextUrl, results).searchParams
           more.value = true
         } else if (total.value == null) {
           total.value = verified.value
@@ -88,7 +89,8 @@ onBeforeUnmount(() => controller.abort())
         <template v-else-if="more">{{ t('library', 'Verified so far: {count}', { count: verified }) }}</template>
         <template v-else-if="busy">{{ t('library', 'Loading…') }}</template>
       </span>
-      <button type="button" @click="emit('back')">{{ t('library', 'All subjects') }}</button>
+      <button type="button" @click="emit('back')">{{ backLabel }}</button>
+      <slot />
     </header>
     <ul v-if="books.length" class="subject-books">
       <BookCollectionItem v-for="book in books" :key="book.id" :book="book" :href="details(book)">

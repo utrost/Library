@@ -14,7 +14,7 @@ import { readCurationContext, curationContextUrl } from '../curation-context.js'
 import { detailsUrlWithReturn } from '../details-return.js'
 import CurationEntityPicker from './CurationEntityPicker.vue'
 import MetadataValuePicker from './MetadataValuePicker.vue'
-const props = defineProps({ requestToken: String, itemIds: { type: Array, default: () => [] }, authorScope: { type: String, default: null }, subjectScope: { type: String, default: null }, scopeSummary: { type: Array, default: () => [] }, matchedCount: Number, lockedScope: Boolean, subjectDirectoryEdit: Object })
+const props = defineProps({ returnLabel: String, requestToken: String, itemIds: { type: Array, default: () => [] }, authorScope: { type: String, default: null }, subjectScope: { type: String, default: null }, scopeSummary: { type: Array, default: () => [] }, matchedCount: Number, lockedScope: Boolean, subjectDirectoryEdit: Object })
 const emit = defineEmits(['close', 'lookup', 'changed', 'file', 'subject-files'])
 const initial = readCurationContext()
 const authorAction = props.authorScope !== null
@@ -36,9 +36,9 @@ const root = generateUrl('/apps/library/')
 const reviewedOnPage = computed(() => inbox.value.filter(row => row.state === 'done' && (!selected.value.length || selected.value.includes(Number(row.id)))))
 const ids = computed(() => authorAction || props.itemIds.length ? props.itemIds : selected.value)
 const entityField = computed(() => ['authors', 'series', 'genres'].includes(field.value))
-const fieldLabels = { title: t('library','Title'), publicationDate: t('library','Publication date'), subjects: t('library', 'Subjects'), authors: t('library', 'Authors'), genres: t('library', 'Genres'), series: t('library', 'Series'), part: t('library', 'Part in series'), language: t('library', 'Language'), publisher: t('library', 'Publisher') }
+const fieldLabels = { title: t('library','Title'), publicationDate: t('library','Publication date'), subjects: t('library', 'Subjects'), authors: t('library', 'Authors'), genres: t('library', 'Genres'), series: t('library', 'Series'), part: t('library', 'Part in series'), language: t('library', 'Language'), publisher: t('library', 'Publisher'), publication: t('library', 'Publication') }
 const sourceLabels = {sourceSubjects:t('library','Subjects'),sourceSeries:t('library','Source series name'),creators:t('library','Source author credits'),subtitle:t('library','Subtitle'),publication:t('library','Publication / periodical'),seriesNumber:t('library','Source part in series'),genre:t('library','Source genre'),classifications:t('library','Classifications'),publicationType:t('library','Publication type')}
-const availableFields = Object.fromEntries(Object.entries(fieldLabels).filter(([key]) => key !== 'genres'))
+const availableFields = Object.fromEntries(Object.entries(fieldLabels).filter(([key]) => !['genres','publication'].includes(key)))
 const subjectModes = { add: t('library', 'Add'), remove: t('library', 'Remove'), replace: t('library', 'Replace'), merge: t('library', 'Merge subjects') }
 const approveLabel = computed(() => isMergeJob.value && job.value.spec.field === 'subjects' ? subjectModes.merge : t('library', 'Apply reviewed changes'))
 const canReviewSubjects = computed(() => !!value.value.trim()
@@ -155,7 +155,7 @@ function reviewDirectoryFiles() {
     const response = await fetch(generateUrl('/apps/library/api/file-sync'), {
       method: 'POST', credentials: 'same-origin', signal,
       headers: { 'Content-Type': 'application/json', Accept: 'application/json', requesttoken: props.requestToken },
-      body: JSON.stringify({ action: job.value.spec.field === 'publisher' ? 'previewPublisherEdits' : 'previewSubjectEdits', id: job.value.id }),
+      body: JSON.stringify({ action: { publisher: 'previewPublisherEdits', subjects: 'previewSubjectEdits', publication: 'previewPublicationEdits' }[job.value.spec.field], id: job.value.id }),
     })
     if (!response.ok) throw new Error(t('library', 'Could not prepare the file comparison. Try again.'))
     emit('subject-files', (await response.json()).id)
@@ -228,7 +228,7 @@ onMounted(() => { if (props.subjectDirectoryEdit) return; if (tab.value === 'job
 </script>
 <template>
   <main class="library-panel curation">
-    <header><h2>{{ authorAction ? t('library', 'Replace all authors') : mergeLabels.length ? subjectModes.merge : props.subjectDirectoryEdit ? (mode === 'replace' ? t('library', 'Rename subject') : t('library', 'Remove subject')) : editingSubjects ? t('library', 'Edit subjects') : t('library', 'Organise books') }}</h2><button type="button" @click="emit('close')">{{ props.subjectDirectoryEdit ? t('library', 'Back to Subjects') : t('library', 'Back to Library') }}</button></header>
+    <header><h2>{{ authorAction ? t('library', 'Replace all authors') : mergeLabels.length ? subjectModes.merge : props.subjectDirectoryEdit ? (mode === 'replace' ? t('library', 'Rename subject') : t('library', 'Remove subject')) : editingSubjects ? t('library', 'Edit subjects') : t('library', 'Organise books') }}</h2><button type="button" @click="emit('close')">{{ props.returnLabel || (props.subjectDirectoryEdit ? t('library', 'Back to Subjects') : t('library', 'Back to Library')) }}</button></header>
     <slot name="scope" />
     <nav v-if="!editingSubjects && !authorAction" :aria-label="t('library', 'Review sections')"><button type="button" :aria-pressed="tab === 'inbox'" :disabled="busy" @click="switchTab('inbox')">{{ t('library', 'Incoming books') }}</button><button type="button" :aria-pressed="tab === 'jobs'" :disabled="busy" @click="switchTab('jobs')">{{ t('library', 'Organisation jobs') }}</button></nav>
     <p v-if="busy" role="status">{{ t('library', 'Updating…') }}</p><p v-if="notice" role="status">{{ notice }}</p><p v-if="error" role="alert">{{ error }} <button type="button" :disabled="busy" @click="job ? loadJob(job.id, job.page) : switchTab(tab)">{{ t('library', 'Retry') }}</button></p>
@@ -321,14 +321,9 @@ onMounted(() => { if (props.subjectDirectoryEdit) return; if (tab.value === 'job
       <template v-if="job">
         <button v-if="job.spec.writeFiles" type="button" :disabled="!job.hasFileRun" @click="emit('subject-files', job.id)">{{ t('library', 'File write status') }}</button>
         <h3>{{ job.spec.field === 'authors' && job.spec.mode === 'set' ? t('library', 'Replace all authors') : job.spec.field === 'authors' && job.spec.mode === 'replace' ? t('library', 'Replace author') : fieldLabels[job.spec.field] || sourceLabels[job.spec.field] }}<template v-if="job.spec.field === 'subjects'"> · {{ subjectModes[job.spec.mode] }}</template> · {{ statuses[job.status] }}</h3><p>{{ job.prepared }} / {{ job.count }} · {{ t('library', 'Receipts available until') }} {{ new Date(job.expiresAt * 1000).toLocaleDateString() }}</p>
-        <template v-if="job.spec.rename">
-          <p>{{ t('library', 'Rename publisher') }} · <bdi>{{ job.spec.value[1] }}</bdi> → <bdi>{{ job.spec.value[0] }}</bdi></p>
+        <template v-if="isMergeJob">
+          <p>{{ job.spec.rename ? t('library', 'Edit') : t('library', 'Merge') }} · <bdi>{{ job.spec.value.slice(1).join('; ') }}</bdi> → <bdi>{{ job.spec.value[0] }}</bdi></p>
           <p>{{ t('library', 'Catalogue only') }} · {{ n('library', '%n book', '%n books', Number(job.count)) }}</p>
-        </template>
-        <template v-else-if="isMergeJob">
-          <p>{{ t('library', 'Catalogue only') }} · {{ n('library', '%n book', '%n books', Number(job.count)) }}</p>
-          <p>{{ job.spec.field === 'publisher' ? t('library', 'Publisher to keep') : t('library', 'Subject to keep') }} · <bdi>{{ job.spec.value[0] }}</bdi></p>
-          <p>{{ job.spec.field === 'publisher' ? t('library', 'Publishers to merge') : t('library', 'Subjects to merge') }} · <bdi>{{ job.spec.value.slice(1).join('; ') }}</bdi></p>
         </template>
         <template v-if="isMergeJob && job.spec.field === 'subjects'">
           <p v-if="job.topicImpact?.length">{{ t('library','These discovery links would conflict if the labels were grouped. This book edit preserves the links.') }}</p>
@@ -338,7 +333,7 @@ onMounted(() => { if (props.subjectDirectoryEdit) return; if (tab.value === 'job
         <p v-if="['preparing', 'applying', 'undoing'].includes(job.status)" role="status">{{ t('library', 'The background worker continues while you leave this page. Updates appear automatically.') }}</p>
         <p v-for="count in job.counts" :key="count.status">{{ rowStatus(count.status) }}: {{ count.n }}</p>
         <div class="actions"><button v-if="['preparing', 'applying'].includes(job.status)" type="button" :disabled="busy" @click="control('pause')">{{ t('library', 'Pause') }}</button><button v-if="['paused', 'failed'].includes(job.status)" type="button" :disabled="busy" @click="control('resume')">{{ t('library', 'Resume') }}</button><button v-if="!['complete', 'undone', 'cancelled'].includes(job.status)" type="button" :disabled="busy" @click="control('cancel')">{{ t('library', 'Cancel job') }}</button><button v-if="job.canUndo !== false && ['complete', 'cancelled'].includes(job.status) && job.counts.some(row => row.status === 'applied' && Number(row.n) > 0)" type="button" :disabled="busy" @click="control('undo')">{{ t('library', 'Undo') }}</button><button v-if="['complete', 'cancelled', 'undone', 'review'].includes(job.status)" type="button" :disabled="busy" @click="control('delete')">{{ t('library', 'Delete job') }}</button><button type="button" :disabled="busy" @click="allJobs">{{ t('library', 'All jobs') }}</button></div>
-        <button v-if="canReviewDirectoryFiles && !job.spec.directApply" type="button" :disabled="busy" @click="reviewDirectoryFiles">{{ job.spec.field === 'publisher' ? t('library', 'Review publisher changes in files') : t('library', 'Review subject changes in files') }}</button>
+        <button v-if="canReviewDirectoryFiles && !job.spec.directApply" type="button" :disabled="busy" @click="reviewDirectoryFiles">{{ t('library', 'Review changes in files') }}</button>
         <p v-if="['complete','cancelled','undone'].includes(job.status)">{{ t('library', 'Books changed: {count}', { count: job.counts.filter(row => ['applied','undo_conflict'].includes(row.status)).reduce((sum,row) => sum + Number(row.n), 0) }) }}
           <a href="#organisation-receipt">{{ t('library', 'View receipt') }}</a>
         </p>

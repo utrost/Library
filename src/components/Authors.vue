@@ -12,6 +12,7 @@ import { computed, onMounted, onUnmounted, reactive, ref, watch, nextTick } from
 import { generateUrl } from '@nextcloud/router'
 import { t, n } from '@nextcloud/l10n'
 import AuthorConflicts from './AuthorConflicts.vue'
+import DirectoryActions from './DirectoryActions.vue'
 import DirectoryBrowser from './DirectoryBrowser.vue'
 import LabelHelp from './LabelHelp.vue'
 import { authorNameFix } from '../author-name-fix.js'
@@ -241,6 +242,10 @@ async function createTarget() {
   catch (e) { error.value = e.message } finally { busy.value = false }
 }
 const assignmentMode = ref('selected')
+function mergeGroup() {
+  changeAssignmentMode('merge')
+  assigning.value = true
+}
 function changeAssignmentMode(mode) {
   assignmentMode.value = mode
   selected.value = []
@@ -286,6 +291,12 @@ async function removeUnused(author) {
 onMounted(async () => {
   document.addEventListener('visibilitychange', refreshLinking)
   if (!showConflicts && id.value) await load(Math.max(1, Math.min(100000, Number(viewQuery.get('bookPage')) || 1)))
+  if (id.value && data.value?.author) {
+    if (location.hash === '#edit-author' && (data.value.canEditProfile ?? data.value.canEdit)) edit()
+    if (location.hash === '#merge-author' && data.value.canEdit) {
+      mergeGroup()
+    }
+  }
   if (!showConflicts && !id.value) {
     try { await loadAuxiliary() } catch (e) { error.value = e.message }
   }
@@ -364,11 +375,11 @@ defineExpose({
       </section>
       <p v-if="data.author.merged_into"><a :href="`${catalogueUrl}?authors=1&authorId=${data.author.merged_into}`">{{ t('library', 'Open merged author') }}</a></p>
 
-      <div v-if="!editing && !assigning" class="author-actions">
-        <button type="button" :disabled="busy || !(data.canEditProfile ?? data.canEdit)" @click="edit">{{ t('library', 'Edit author') }}</button>
-        <button type="button" :aria-describedby="!data.canEdit && !data.author.merged_into ? 'author-linking-status' : undefined" :disabled="busy || !data.canEdit" @click="assigning = true">{{ t('library', 'Merge or reassign') }}</button>
+      <DirectoryActions v-if="!editing && !assigning" :name="data.author.display_name">
+        <button type="button" :disabled="busy || !(data.canEditProfile ?? data.canEdit)" @click="edit">{{ t('library', 'Edit') }}</button>
+        <button type="button" :aria-describedby="!data.canEdit && !data.author.merged_into ? 'author-linking-status' : undefined" :disabled="busy || !data.canEdit" @click="mergeGroup">{{ t('library', 'Merge') }}</button>
         <p v-if="!data.canEdit && !data.author.merged_into"><a href="#author-linking-status">{{ t('library', 'See why merging and reassignment are paused') }}</a></p>
-      </div>
+      </DirectoryActions>
       <form v-if="editing" class="author-editor" @submit.prevent="save">
         <p>{{ t('library', 'This edits the shared author record. Book credits and files stay unchanged.') }}</p>
         <label for="author-display">{{ t('library', 'Preferred name') }}</label>

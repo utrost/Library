@@ -114,7 +114,12 @@ final class ValueMappingController extends Controller {
         if ($search === '' || !mb_check_encoding($search, 'UTF-8') || mb_strlen($search) > 512) {
             return new DataResponse([], 400);
         }
-        $rows = Server::get(CatalogueQueryService::class)->publisherMergeValues($this->uid(), $search);
+        $catalogue = Server::get(CatalogueQueryService::class);
+        if ($this->request->getParam('field') === 'publication') {
+            $page = $catalogue->publicationDirectory($this->uid(), [], $search, false, 1);
+            return new DataResponse(array_column($page['rows'], 'label'));
+        }
+        $rows = $catalogue->publisherMergeValues($this->uid(), $search);
         return new DataResponse(array_column($rows, 'facet_value'));
     }
 

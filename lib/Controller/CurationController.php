@@ -98,6 +98,12 @@ final class CurationController extends Controller {
     #[NoAdminRequired]
     public function create(): JSONResponse { return $this->respond(function($uid) { $spec=$this->request->getParam('spec',[]);if (!is_array($spec)) throw new \InvalidArgumentException();return $this->jobs->create($uid,$this->list('ids'),$spec,$this->text('requestId',32)); }); }
     #[NoAdminRequired]
+    public function changeGroup(): JSONResponse {
+        return $this->respond(fn(string $uid) => $this->jobs->createGroupChange(
+            $uid, $this->text('field', 16), $this->text('action', 16), $this->text('source', 2048), $this->text('name', 2048), $this->text('requestId', 32),
+        ));
+    }
+    #[NoAdminRequired]
     public function renamePublisher(): JSONResponse {
         return $this->respond(fn(string $uid) => $this->jobs->createPublisherRename(
             $uid, $this->text('source', 2048), $this->text('name', 2048), $this->text('requestId', 32),

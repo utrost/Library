@@ -99,6 +99,26 @@ try {
     $apply($jobs->createSubjectMerge($uid, ['Ruby','Blue'], 'Blue', $rid()));
     check(in_array('Keep', $book()['subjects'], true) && in_array('Blue', $book()['subjects'], true)
         && !in_array('Ruby', $book()['subjects'], true), 'Subject merge preserves other subjects');
+    $items->updateItem($uid, $first, ['publication'=>'Journal A','printedIssue'=>'09']);
+    $items->updateItem($uid, $second, ['publication'=>'Journal B']);
+    $groups = $catalogue->publicationDirectory($uid, [], 'journal', false, 1);
+    check(array_column($groups['rows'], 'label') === ['Journal A','Journal B'] && (int)$groups['rows'][0]['publications'] === 1,
+        'Named publications list exact labels and counts');
+    check(!$catalogue->publicationDirectory($uid.'-other', [], 'journal', false, 1)['rows'], 'Directory ownership');
+    reject(fn() => $jobs->createGroupChange($uid.'-other', 'publication', 'rename', 'Journal A', 'New', $rid()), 'metadata_merge_selection_changed');
+    reject(fn() => $jobs->createGroupChange($uid, 'publication', 'rename', 'Journal A', 'Journal B', $rid()), 'publication_name_exists');
+    $renamePublication = $jobs->createGroupChange($uid, 'publication', 'rename', 'Journal A', 'Journal C', $rid());
+    $advance($renamePublication['id'], 'review');
+    check($book()['publication'] === 'Journal A', 'Publication preview is read only');
+    $apply($renamePublication);
+    $mergePublication = $jobs->createGroupChange($uid, 'publication', 'merge', 'Journal C', 'Journal B', $rid());
+    $apply($mergePublication);
+    check($book()['publication'] === 'Journal B' && $book()['printedIssue'] === '09' && $book()['publisher'] === 'Press B',
+        'Publication merge changes only the publication');
+    check($jobs->appliedDirectoryItems($uid,$mergePublication['id'],'publication') === [$first], 'File review uses the applied journal issues');
+    $jobs->control($uid,$mergePublication['id'],'undo');
+    $advance($mergePublication['id'], 'undone');
+    check($book()['publication'] === 'Journal C' && $book()['printedIssue'] === '09', 'Undo restores the journal name');
     $storage = Server::get(SeriesStorageService::class);
     $storage->advance($uid);
     $directory = Server::get(SeriesDirectoryService::class);
@@ -112,5 +132,5 @@ try {
     $moves->apply($uid, $one, $two, [], $review['token']);
     $link = $db->executeQuery('SELECT series_id,part_number FROM *PREFIX*library_item_series WHERE user_id=? AND item_id=? AND slot=0',[$uid,$first])->fetchAssociative();
     check((int)$link['series_id'] === $two && $link['part_number'] === '2.5', 'Series merge preserves part number');
-    echo "Publisher, subject and series edit and merge checks passed.\n";
+    echo "Publisher, publication, subject and series edit and merge checks passed.\n";
 } finally { $user->delete(); }

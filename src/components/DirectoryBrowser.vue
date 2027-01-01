@@ -4,6 +4,7 @@ import { t, n } from '@nextcloud/l10n'
 import { bookDetailsUrl, bookCoverUrl as coverUrl } from '../details-return.js'
 import CatalogueCover from './CatalogueCover.vue'
 import DirectorySearchForm from './DirectorySearchForm.vue'
+import DirectoryActions from './DirectoryActions.vue'
 import DirectoryRow from './DirectoryRow.vue'
 import DirectoryPagination from './DirectoryPagination.vue'
 const props = defineProps({ kind: { type: String, required: true }, collection: { type: String, required: true }, request: { type: Function, required: true }, catalogueUrl: { type: String, required: true }, searchLabel: { type: String, required: true }, searchHelp: { type: String, required: true }, emptyLabel: { type: String, required: true }, surname: Boolean, showScope: Boolean, unusedEmptyLabel: String })
@@ -84,7 +85,14 @@ defineExpose({ reload })
         <template #count>
           <a class="directory-count" :class="`${kind}-directory-count`" :href="entryUrl(entry) + (kind === 'genre' ? '' : `#${kind}-books`)">{{ n('library', '%n book', '%n books', Number(entry.book_count)) }}</a>
         </template>
-        <template v-if="$slots.actions && (unused || kind === 'series')" #controls><slot name="actions" :entry="entry" :unused="unused" :href="entryUrl(entry)" /></template>
+        <template v-if="kind === 'author' || kind === 'series'" #controls>
+          <DirectoryActions :name="entry.display_name">
+            <a :href="entryUrl(entry) + '#edit-' + kind">{{ t('library', 'Edit') }}</a>
+            <a :href="entryUrl(entry) + '#merge-' + kind">{{ t('library', 'Merge') }}</a>
+            <slot name="actions" :entry="entry" :unused="unused" />
+          </DirectoryActions>
+        </template>
+        <template v-else-if="unused && $slots.actions" #controls><slot name="actions" :entry="entry" :unused="unused" :href="entryUrl(entry)" /></template>
         <template v-if="entry.books?.length" #previews>
           <div class="directory-previews" :style="{ '--preview-count': Math.min(3, entry.books.length) }">
             <a v-for="book in entry.books" :key="book.id" class="directory-book" :class="`${kind}-directory-book`" :href="bookUrl(book)" :title="book.title">

@@ -645,11 +645,29 @@ final class CatalogueQueryService {
         }
     }
 
+    public function publicationDirectory(string $uid, array $filters, string $search, bool $descending, int $page): array {
+        $qb = $this->catalogueFilteredQueryBuilder($uid, $filters);
+        $qb->selectAlias('i.publication', 'label')->addSelect($qb->createFunction('COUNT(DISTINCT i.id) AS publications'))
+            ->andWhere($qb->expr()->neq('i.publication', $qb->createNamedParameter('')))
+            ->groupBy('i.publication');
+        if ($search !== '') $qb->andWhere('LOWER(i.publication) LIKE ' . $qb->createNamedParameter(DirectorySearch::pattern($search, true)) . " ESCAPE '!'");
+        $order = $descending ? 'DESC' : 'ASC';
+        $result = $qb->orderBy($qb->createFunction('LOWER(i.publication)'), $order)->addOrderBy('i.publication', $order)
+            ->setFirstResult(($page-1)*40)->setMaxResults(41)->executeQuery();
+        try { $rows = $result->fetchAll(); } finally { $result->closeCursor(); }
+        return ['rows'=>array_map(static fn(array $row) => [
+            'label' => $row['label'], 'credits' => [$row['label']], 'publications' => (int)$row['publications'],
+        ], array_slice($rows, 0, 40)),
+            'hasNext'=>count($rows) > 40];
+    }
+
     /** Capture the union of the exact source credits, independent of browsing aliases. */
-    public function publisherMergeSnapshot(string $uid, array $labels, int $limit, bool $rename = false): array {
+    public function groupChangeSnapshot(string $uid, string $field, array $labels, int $limit, bool $rename = false): array {
+        if (!in_array($field, ['publication', 'publisher'], true)) throw new \InvalidArgumentException('field');
+        $column = 'i.' . $field;
         $scope = $this->catalogueFilteredQueryBuilder($uid, []);
-        $scope->andWhere($scope->expr()->in('i.publisher', $scope->createNamedParameter($labels, IQueryBuilder::PARAM_STR_ARRAY)));
-        $result = $scope->selectDistinct('i.publisher')->executeQuery();
+        $scope->andWhere($scope->expr()->in($column, $scope->createNamedParameter($labels, IQueryBuilder::PARAM_STR_ARRAY)));
+        $result = $scope->selectDistinct($column)->executeQuery();
         try {
             $recorded = $result->fetchFirstColumn();
         } finally {
@@ -657,18 +675,18 @@ final class CatalogueQueryService {
         }
         $sources = array_slice($labels, 1);
         if (array_diff($rename ? $sources : $labels, $recorded)) throw new \DomainException('metadata_merge_selection_changed');
-        if ($rename && in_array($labels[0], $recorded, true)) throw new \DomainException('publisher_name_exists');
+        if ($rename && in_array($labels[0], $recorded, true)) throw new \DomainException($field . '_name_exists');
 
         $query = $this->catalogueFilteredQueryBuilder($uid, []);
-        $result = $query->select('i.id', 'i.publisher')
-            ->andWhere($query->expr()->in('i.publisher', $query->createNamedParameter($sources, IQueryBuilder::PARAM_STR_ARRAY)))
+        $result = $query->select('i.id', $column)
+            ->andWhere($query->expr()->in($column, $query->createNamedParameter($sources, IQueryBuilder::PARAM_STR_ARRAY)))
             ->orderBy('i.id', 'ASC')->setMaxResults($limit + 1)->executeQuery();
         $ids = [];
         $matched = 0;
         try {
             while (($row = $result->fetchAssociative()) !== false) {
                 if (++$matched > $limit) throw new BatchLimitExceededException($limit);
-                if (!in_array($row['publisher'], $sources, true)) continue;
+                if (!in_array($row[$field], $sources, true)) continue;
                 $ids[] = (int)$row['id'];
             }
         } finally {
