@@ -374,7 +374,7 @@ function approve(destination) {
               <span role="status">{{ n('library', '%n field selected', '%n fields selected', selectionCount) }}</span>
               <button v-if="allowStage" type="button" class="button" :class="canSave ? 'secondary' : 'primary'" :disabled="disabled || staged || !selectionCount" @click="approve()">{{ n('library', 'Add %n field to draft', 'Add %n fields to draft', selectionCount) }}</button>
             </div>
-            <LookupSaveActions v-if="canSave" :item="item" :fields="proposal.selected"
+            <LookupSaveActions v-if="canSave"
               :disabled="disabled || staged || !selectionCount" :file-option="!!fileOption" :prefer-file="preferFile" :shelf-policy="shelfPolicy" @save="approve" />
           </div>
         </div>
