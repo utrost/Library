@@ -135,7 +135,7 @@ onBeforeUnmount(() => request?.abort())
       <a v-if="!isPublisher && focusedRow && !shared" :href="generateUrl('/apps/library/publications/' + encodeURIComponent(focus)) + '?' + scope + '&amp;periodicalOnly=1'">{{ t('library', 'Browse issues') }}</a>
     </GroupPublications>
     <header v-else class="directory-heading"><h1>{{ title }}</h1></header>
-    <p v-if="!focus && !isPublisher">{{ t('library', 'Periodicals use the recorded publication name, or the first folder on a Periodicals shelf. Mixed shelves include named magazines and journals.') }}</p>
+    <p v-if="!focus && !isPublisher">{{ t('library', 'Periodicals shelves can group issues by folder. Mixed and Comics shelves include named magazines and journals. Comics shelves also include comics with a publication name and a printed issue.') }}</p>
     <a v-if="!focus && !isPublisher && (scope.has('folder') || scope.has('shelf'))" :href="catalogueUrl + '?' + scope">{{ t('library', 'All publications') }}</a>
     <DirectorySearchForm v-if="!focus" :kind="field" :label="isPublisher ? t('library', 'Search publishers') : t('library', 'Search periodicals')" v-model:query="query" v-model:sort="sort" @search="submit" />
     <p v-if="mayEdit && isPublisher && !focus" class="directory-toolbar">

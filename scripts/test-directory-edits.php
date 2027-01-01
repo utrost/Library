@@ -192,5 +192,25 @@ try {
         $roots->setBrowseMode($uid,$magazines['id'],$mode);
         check(!$catalogue->publicationDirectory($uid, [], 'Recorded Title', false, 1)['rows'], 'Switching mode changes browsing immediately');
     }
+    $roots->setBrowseMode($uid,$magazines['id'],'comics');
+    foreach (['magazine','journal','comic'] as $type) {
+        $items->updateItem($uid,$issue,['publicationType'=>$type,'printedIssue'=>null]);
+        $expected = $type === 'comic' ? 0 : 1;
+        $scope = ['folder'=>'/Zeitschriften','periodicalOnly'=>'1','publication'=>'Recorded Title'];
+        $rows = $catalogue->publicationDirectory($uid, $scope, '', false, 1)['rows'];
+        check(count($rows) === $expected && $catalogue->countCatalogue($uid,$scope) === $expected, 'Comics shelf directory and issue count for '.$type);
+        check($catalogue->publicationIssueContext($uid,'Recorded Title',true,$scope)['itemCount'] === $expected, 'Comics shelf timeline for '.$type);
+        check($catalogue->isEditablePeriodical($uid,$issue) === (bool)$expected, 'Comics shelf edit scope for '.$type);
+    }
+    $items->updateItem($uid,$issue,['publicationType'=>'comic','printedIssue'=>'3A']);
+    check($catalogue->countCatalogue($uid,$scope) === 1 && $catalogue->isEditablePeriodical($uid,$issue), 'Explicit comic issue is a periodical');
+    check($catalogue->publicationIssueContext($uid,'Recorded Title',true,$scope)['itemCount'] === 1, 'Comic issue timeline');
+    $roots->setBrowseMode($uid,$magazines['id'],'mixed');
+    check($catalogue->countCatalogue($uid,$scope) === 0, 'Comics shelf rule is scoped to Comics');
+    $roots->setBrowseMode($uid,$magazines['id'],'comics');
+    $items->updateItem($uid,$issue,['publication'=>null]);
+    check(!$catalogue->publicationDirectory($uid,['folder'=>'/Zeitschriften'],'',false,1)['rows'], 'Printed issue alone cannot name a series');
+    $items->updateItem($uid,$issue,['publicationType'=>'magazine','publication'=>null]);
+    check(!$catalogue->publicationDirectory($uid, ['folder'=>'/Zeitschriften'], '', false, 1)['rows'], 'Comics shelves do not infer publication names from folders');
     echo "Publisher, publication, subject and series edit and merge checks passed.\n";
 } finally { $user->delete(); }
