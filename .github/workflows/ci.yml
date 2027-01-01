@@ -29,7 +29,7 @@ jobs:
         uses: shivammathur/setup-php@e8d43d139fbfbe401c32ef3a3a32e14075f20122 # reviewed=v2 source=https://github.com/shivammathur/setup-php/releases/tag/v2
         with:
           php-version: '8.3'
-          extensions: mbstring, xml, zip
+          extensions: intl, mbstring, xml, zip
 
       - name: Set up Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # reviewed=v7 source=https://github.com/actions/setup-node/releases/tag/v7
@@ -39,6 +39,9 @@ jobs:
 
       - name: Check PHP syntax
         run: find appinfo lib templates -name '*.php' -print0 | xargs -0 -n1 php -l > /dev/null
+
+      - name: Test shelf Unicode comparisons
+        run: php scripts/test-shelf-unicode.php
 
       - name: Validate the app metadata and documentation links
         run: |

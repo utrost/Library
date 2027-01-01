@@ -4,10 +4,13 @@ namespace OCA\Library\Service;
 
 use OCA\Library\Presentation\PublicationDate;
 use OCA\Library\Metadata\OpfEpubMetadataExtractor;
+use OCA\Library\Metadata\UnicodeText;
 
 /** Catalogue and source have independent baselines, including when a reader keeps a local correction. */
 final class ShelfFieldMerge {
     public const FIELDS = ['title', 'publisher', 'publicationDate', 'language', 'description', 'subjects', 'authors','identifiers','classifications','subtitle','series','seriesNumber','genres'];
+
+    private const SET_FIELDS = ['subjects', 'identifiers', 'classifications', 'genres'];
 
     public static function catalogue(array $item): array {
         $series=$item['canonicalSeries'][0] ?? null;
@@ -49,7 +52,7 @@ final class ShelfFieldMerge {
             }
             $result[] = trim(str_replace(["\r\n","\r"], "\n", $v));
         }
-        if (in_array($field, ['subjects','identifiers','classifications','genres'], true)) {
+        if (in_array($field, self::SET_FIELDS, true)) {
             $result = array_values(array_unique($result));
             sort($result, SORT_STRING);
         }
@@ -58,34 +61,27 @@ final class ShelfFieldMerge {
 
     public static function sameValues(string $field, array $left, array $right): bool {
         if ($left === $right) return true;
-        if ($field === 'genres') {
-            return self::genreKeys($left) === self::genreKeys($right);
-        }
+        $left = array_map(UnicodeText::nfc(...), $left);
+        $right = array_map(UnicodeText::nfc(...), $right);
         if ($field === 'identifiers') {
             return self::identifierKeys($left) === self::identifierKeys($right);
         }
         if ($field === 'description') {
             $text = static fn(array $values): string => trim(preg_replace('/\s+/u', ' ',
                 OpfEpubMetadataExtractor::normalizeDescription(implode("\n", $values)) ?? '') ?? '');
-            return $text($left) === $text($right);
+            return UnicodeText::nfc($text($left)) === UnicodeText::nfc($text($right));
         }
         if ($field === 'publicationDate') {
             return array_map(PublicationDate::forEditor(...), $left) === array_map(PublicationDate::forEditor(...), $right);
         }
 
-        return false;
-    }
-
-    /** Compare genre sets without changing the labels stored in the catalogue or file. */
-    private static function genreKeys(array $genres): array {
-        $keys = [];
-        foreach ($genres as $genre) {
-            $normalized = \Normalizer::normalize($genre, \Normalizer::FORM_C);
-            $keys[] = $normalized === false ? $genre : $normalized;
+        if (in_array($field, self::SET_FIELDS, true)) {
+            $left = array_unique($left);
+            $right = array_unique($right);
+            sort($left, SORT_STRING);
+            sort($right, SORT_STRING);
         }
-        $keys = array_unique($keys);
-        sort($keys, SORT_STRING);
-        return $keys;
+        return $left === $right;
     }
 
     /** Also accepts the display strings saved in review evidence by earlier releases. */

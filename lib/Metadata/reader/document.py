@@ -7,6 +7,7 @@ import json
 import posixpath
 import re
 import sys
+import unicodedata
 import zipfile
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
@@ -24,6 +25,10 @@ SORTER = "urn:ebook-sorter:metadata:"
 CALIBRE = "http://calibre-ebook.com/xmp-namespace"
 CALIBRE_SERIES_INDEX = "http://calibre-ebook.com/xmp-namespace-series-index"
 MAX_XML = 4 * 1024 * 1024
+
+
+def nfc(value):
+    return unicodedata.normalize("NFC", value)
 
 
 def expanded(node):
@@ -700,14 +705,14 @@ def main():
                 for key, info, name in (("authors", "/Author", "creator"), ("title", "/Title", "title"), ("publisher", "/EBX_PUBLISHER", "publisher")):
                     info_values = props.get(info, [])
                     dc_values = props.get("{" + DC + "}" + name, [])
-                    if info_values and dc_values and info_values != dc_values:
+                    if info_values and dc_values and list(map(nfc, info_values)) != list(map(nfc, dc_values)):
                         ambiguous[key] = {"info": info_values, "xmp": dc_values}
                 calibre_index = props.get("{" + CALIBRE + "}series_index", []) + [
                     index.strip() for row in record["occurrences"]
                     for index in row.get("seriesIndices", []) if index.strip()
                 ]
                 local_index = props.get("{https://github.com/utrost/Library/ns/metadata/1/}collectionPosition", [])
-                if len(set(calibre_index + local_index)) > 1:
+                if len(set(map(nfc, calibre_index + local_index))) > 1:
                     ambiguous["seriesNumber"] = {"xmp": calibre_index + local_index}
                 if result.get("subtitle") == result.get("description") and not props.get("{https://github.com/utrost/Library/ns/metadata/1/}subtitle"):
                     result.pop("subtitle", None)
