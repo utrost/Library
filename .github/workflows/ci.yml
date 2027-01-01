@@ -26,7 +26,7 @@ jobs:
           python-version: '3.11'
 
       - name: Set up PHP
-        uses: shivammathur/setup-php@e8d43d139fbfbe401c32ef3a3a32e14075f20122 # reviewed=v2 source=https://github.com/shivammathur/setup-php/releases/tag/v2
+        uses: shivammathur/setup-php@b717984ba0f5120de7a16b03420b64848c533823 # reviewed=v2 source=https://github.com/shivammathur/setup-php/releases/tag/v2
         with:
           php-version: '8.3'
           extensions: intl, mbstring, xml, zip
