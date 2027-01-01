@@ -14,6 +14,7 @@ final class CatalogueFilterRequest {
             'searchScope' => in_array($scope, \OCA\Library\Service\CatalogueSearch::SCOPES, true)
                 && trim((string)$request->getParam('q', '')) !== '' ? $scope : '',
             'view' => trim((string)$request->getParam('view', 'compact')),
+            'periodicalOnly' => $request->getParam('periodicalOnly') === '1' ? '1' : '',
             'type' => trim((string)$request->getParam('type', '')),
             'publisher' => trim((string)$request->getParam('publisher', '')),
             'publication' => trim((string)$request->getParam('publication', '')),

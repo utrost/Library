@@ -409,6 +409,10 @@ final class CurationJobService {
                             $live = (array)\OCP\Server::get(EditOutcomePreview::class)->forSelection($uid,[$itemId])['stamps'];
                             if (!isset($live[$itemId]) || $live[$itemId] !== ($j['data']['outcomeStamps'][$itemId] ?? null)) throw new MetadataConflictException('metadata_changed');
                         }
+                        if (!$undo && $merge && $j['data']['spec']['field'] === 'publication'
+                            && !in_array($item['publicationType'], ItemMetadata::PERIODICAL_TYPES, true)) {
+                            throw new MetadataConflictException('metadata_changed');
+                        }
                         if ($undo) {
                             $current = $this->history->snapshot($item);
                             $fields = UndoConflict::changedKeys(array_diff_key($p['after'], ['links'=>true]), $current);

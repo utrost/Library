@@ -13,6 +13,7 @@ final class SavedCollectionService {
         'q',
         'searchScope',
         'type',
+        'periodicalOnly',
         'publication',
         'publisher',
         'year',

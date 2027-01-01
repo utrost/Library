@@ -1426,8 +1426,8 @@ final class ItemService {
         return $this->catalogue->catalogueAuxiliaryFacets($userId, $filters);
     }
 
-    public function publicationIssueContext(string $userId, string $publication): array {
-        return $this->catalogue->publicationIssueContext($userId, $publication);
+    public function publicationIssueContext(string $userId, string $publication, bool $periodicalOnly = false): array {
+        return $this->catalogue->publicationIssueContext($userId, $publication, $periodicalOnly);
     }
 
     public function publicationSuggestions(string $userId, array $filters, string $query, int $limit = 20): array {

@@ -647,6 +647,7 @@ final class CatalogueQueryService {
 
     public function publicationDirectory(string $uid, array $filters, string $search, bool $descending, int $page): array {
         $qb = $this->catalogueFilteredQueryBuilder($uid, $filters);
+        $this->restrictToPeriodicals($qb);
         $qb->selectAlias('i.publication', 'label')->addSelect($qb->createFunction('COUNT(DISTINCT i.id) AS publications'))
             ->andWhere($qb->expr()->neq('i.publication', $qb->createNamedParameter('')))
             ->groupBy('i.publication');
@@ -665,7 +666,8 @@ final class CatalogueQueryService {
     public function groupChangeSnapshot(string $uid, string $field, array $labels, int $limit, bool $rename = false): array {
         if (!in_array($field, ['publication', 'publisher'], true)) throw new \InvalidArgumentException('field');
         $column = 'i.' . $field;
-        $scope = $this->catalogueFilteredQueryBuilder($uid, []);
+        $filters = $field === 'publication' ? ['periodicalOnly' => '1'] : [];
+        $scope = $this->catalogueFilteredQueryBuilder($uid, $filters);
         $scope->andWhere($scope->expr()->in($column, $scope->createNamedParameter($labels, IQueryBuilder::PARAM_STR_ARRAY)));
         $result = $scope->selectDistinct($column)->executeQuery();
         try {
@@ -677,7 +679,7 @@ final class CatalogueQueryService {
         if (array_diff($rename ? $sources : $labels, $recorded)) throw new \DomainException('metadata_merge_selection_changed');
         if ($rename && in_array($labels[0], $recorded, true)) throw new \DomainException($field . '_name_exists');
 
-        $query = $this->catalogueFilteredQueryBuilder($uid, []);
+        $query = $this->catalogueFilteredQueryBuilder($uid, $filters);
         $result = $query->select('i.id', $column)
             ->andWhere($query->expr()->in($column, $query->createNamedParameter($sources, IQueryBuilder::PARAM_STR_ARRAY)))
             ->orderBy('i.id', 'ASC')->setMaxResults($limit + 1)->executeQuery();
@@ -1615,7 +1617,7 @@ final class CatalogueQueryService {
     /**
      * @return array{itemCount:int,datedCount:int,undatedCount:int,earliestYear:string,latestYear:string,issueGroups:array<int, array<string, mixed>>,unknownIssueItems:array<int, array<string, mixed>>,gapRanges:array<int, string>}
      */
-    public function publicationIssueContext(string $userId, string $publication): array {
+    public function publicationIssueContext(string $userId, string $publication, bool $periodicalOnly = false): array {
         $publication = trim($publication);
         if ($publication === '') {
             return [
@@ -1630,7 +1632,7 @@ final class CatalogueQueryService {
             ];
         }
 
-        $rows = $this->publicationIssueRows($userId, $publication);
+        $rows = $this->publicationIssueRows($userId, $publication, $periodicalOnly);
         $datedCount = 0;
         $years = [];
         foreach ($rows as $row) {
@@ -1657,9 +1659,9 @@ final class CatalogueQueryService {
     /**
      * @return array<int, array<string, mixed>>
      */
-    private function publicationIssueRows(string $userId, string $publication): array {
+    private function publicationIssueRows(string $userId, string $publication, bool $periodicalOnly): array {
         $qb = $this->db->getQueryBuilder();
-        $result = $qb->select('i.id', 'i.title', 'i.subtitle', 'i.publication_type', 'i.printed_issue', 'i.cover_date_end', 'i.cover_date_label', 'i.publication_date', 'f.cached_path', 'f.extension')
+        $qb->select('i.id', 'i.title', 'i.subtitle', 'i.publication_type', 'i.printed_issue', 'i.cover_date_end', 'i.cover_date_label', 'i.publication_date', 'f.cached_path', 'f.extension')
             ->from('library_items', 'i')
             ->innerJoin('i', 'library_files', 'f', $qb->expr()->eq('i.library_file_id', 'f.id'))
             ->where($qb->expr()->eq('i.user_id', $qb->createNamedParameter($userId)))
@@ -1667,8 +1669,9 @@ final class CatalogueQueryService {
             ->andWhere($qb->expr()->notIn('f.scan_status', $qb->createNamedParameter(['sidecar', 'missing'], IQueryBuilder::PARAM_STR_ARRAY)))
             ->orderBy($qb->createFunction("CASE WHEN i.publication_date IS NULL OR i.publication_date = '' THEN 1 ELSE 0 END"), 'ASC')
             ->addOrderBy('i.publication_date', 'ASC')
-            ->addOrderBy('i.title', 'ASC')
-            ->executeQuery();
+            ->addOrderBy('i.title', 'ASC');
+        if ($periodicalOnly) $this->restrictToPeriodicals($qb);
+        $result = $qb->executeQuery();
 
         $rows = [];
         while ($row = $result->fetch()) {
@@ -2325,6 +2328,11 @@ final class CatalogueQueryService {
         return $sql;
     }
 
+    private function restrictToPeriodicals(IQueryBuilder $qb): void {
+        $qb->andWhere($qb->expr()->in('i.publication_type',
+            $qb->createNamedParameter(ItemMetadata::PERIODICAL_TYPES, IQueryBuilder::PARAM_STR_ARRAY)));
+    }
+
     private function applyCatalogueFilters(IQueryBuilder $qb, string $userId, array $filters, ?array $window, ?bool &$boundedLiteralSearch = null, ?bool &$candidatePage = null, bool $defaultVisibility = true): void {
         if (($filters['statistic'] ?? '') !== '') {
             LibraryStatisticsFilter::apply($qb, (string)$filters['statistic']);
@@ -2332,6 +2340,7 @@ final class CatalogueQueryService {
         if (($filters['manuallyEdited'] ?? '') === '1') {
             $qb->andWhere($qb->expr()->eq('i.user_edited', $qb->createNamedParameter(true, IQueryBuilder::PARAM_BOOL)));
         }
+        if (($filters['periodicalOnly'] ?? '') === '1') $this->restrictToPeriodicals($qb);
         $type = trim((string)($filters['type'] ?? ''));
         if ($type !== '') {
             $qb->andWhere($qb->expr()->eq('i.publication_type', $qb->createNamedParameter(ItemMetadata::normalizePublicationType($type))));

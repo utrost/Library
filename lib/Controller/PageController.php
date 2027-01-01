@@ -226,13 +226,15 @@ class PageController extends Controller {
 
         $user = $this->userSession->getUser();
         $userId = $user !== null ? $user->getUID() : '';
+        $periodicalOnly = $this->request->getParam('periodicalOnly') === '1';
         $this->initialState->provideInitialState('catalogue', $this->buildCatalogueState($userId, [
+            'periodicalOnly' => $periodicalOnly ? '1' : '',
             'publication' => $publication,
             'sort' => 'publicationIssue',
         ], [
             'discoveryPage' => 'publication',
             'discoveryTitle' => $publication,
-            'publicationIssueContext' => $this->enrichPublicationIssueContextForVue($this->itemService->publicationIssueContext($userId, $publication)),
+            'publicationIssueContext' => $this->enrichPublicationIssueContextForVue($this->itemService->publicationIssueContext($userId, $publication, $periodicalOnly)),
         ], 'publication'));
 
         return $this->catalogueTemplateResponse();
@@ -737,6 +739,7 @@ class PageController extends Controller {
         if (is_string($focus) && $focus !== '') $filters[$field] = $focus;
         if ($filters['tag'] !== '') $filters['taggedFileIds'] = $this->fileTagService->fileIdsForExactVisibleTag($filters['tag']);
         if ($this->usesSharedCatalogue($uid, $filters)) {
+            if ($field === 'publication') $filters['periodicalOnly'] = '1';
             $grants = $this->sharedGrants($uid);
             $window = $this->shared->query($uid, $grants, $filters, [
                 'limit' => 240, 'cursor' => (string)$this->request->getParam($field . 'Cursor', ''),
