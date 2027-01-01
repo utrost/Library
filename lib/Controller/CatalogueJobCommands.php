@@ -72,8 +72,8 @@ final class CatalogueJobCommands {
                     $books = \OCP\Server::get(\OCA\Library\Service\DirectoryChangeBooks::class)->revisions($uid, $field, $id);
                     $id = $service->create($uid, [], ['fields'=>[$field], 'ids'=>array_keys($books)]);
                 }
-                elseif (in_array($action, ['previewSubjectEdits', 'previewPublisherEdits'], true)) {
-                    $field = $action === 'previewSubjectEdits' ? 'subjects' : 'publisher';
+                elseif (in_array($action, ['previewSubjectEdits', 'previewPublisherEdits', 'previewPublicationEdits'], true)) {
+                    $field = match ($action) { 'previewSubjectEdits' => 'subjects', 'previewPublisherEdits' => 'publisher', default => 'publication' };
                     $ids = \OCP\Server::get(\OCA\Library\Service\CurationJobService::class)->appliedDirectoryItems($uid, $id, $field);
                     $id = $service->previewDirectoryEdits($uid, $ids, $field);
                 }

@@ -196,7 +196,7 @@ import PersonalLists from './components/PersonalLists.vue'
 import Authors from './components/Authors.vue'
 import Series from './components/Series.vue'
 import Classifications from './components/Classifications.vue'
-import Publishers from './components/Publishers.vue'
+import RecordedGroups from './components/RecordedGroups.vue'
 import Subjects from './components/Subjects.vue'
 import { setSubjectFilters, subjectFilters, subjectTopicUrl } from './subject-filters.js'
 import DuplicateSuggestions from './components/DuplicateSuggestions.vue'
@@ -534,7 +534,7 @@ const isInference = computed(() => catalogueState.surface === 'inference')
 const isAuthors = computed(() => catalogueState.surface === 'authors')
 const isSeries = computed(() => catalogueState.surface === 'series')
 const isClassifications = computed(() => catalogueState.surface === 'classifications')
-const isPublishers = computed(() => catalogueState.surface === 'publishers')
+const recordedDirectory = computed(() => ({ publishers: 'publisher', publications: 'publication' })[catalogueState.surface])
 function directoryUrl(kind) {
   const params = new URLSearchParams({ [kind]: '1' })
   for (const key of ['share', 'sharedFolder', 'shelf', 'folder']) {
@@ -575,7 +575,7 @@ async function refreshPersonalListNavigation() {
   try { personalListNavigation.value = (await listRequest()).lists } catch { /* Lists page provides retry and errors. */ }
 }
 onMounted(refreshPersonalListNavigation)
-const allPublicationsActive = computed(() => !isAuthors.value && !isSeries.value && !isClassifications.value && !isPublishers.value && !isSubjects.value && !isDuplicates.value && !isInference.value && !isLists.value && !isDetails.value && !isHome.value && !isStatistics.value && !isQuality.value && !isShelves.value && !reviewActive.value && !activeFilters.statistic && !activeFilters.starred && !activeFilters.genreId && activeFilters.recentlyOpened !== '1' && !activeFilters.shelf && !activeFilters.share)
+const allPublicationsActive = computed(() => !isAuthors.value && !isSeries.value && !isClassifications.value && !recordedDirectory.value && !isSubjects.value && !isDuplicates.value && !isInference.value && !isLists.value && !isDetails.value && !isHome.value && !isStatistics.value && !isQuality.value && !isShelves.value && !reviewActive.value && !activeFilters.statistic && !activeFilters.starred && !activeFilters.genreId && activeFilters.recentlyOpened !== '1' && !activeFilters.shelf && !activeFilters.share)
 const collectionsExpanded = ref(window.location.hash === '#library-collections')
 function openCollectionsFromHash() { if (window.location.hash === '#library-collections') collectionsExpanded.value = true }
 onMounted(() => window.addEventListener('hashchange', openCollectionsFromHash))
@@ -2361,6 +2361,9 @@ function upper(value) {
   return String(value || '').toUpperCase()
 }
 
+function publicationGroupUrl(name) {
+  return catalogueRootUrl.value + '?' + new URLSearchParams({ publications: '1', groupName: name })
+}
 function publicationLandingUrl(publication) {
   const summary = publicationSummaries.value.find((entry) => entry.publication === publication)
   return summary?.publicationLandingUrl || `/apps/library/publications/${encodeURIComponent(publication)}`
@@ -2454,7 +2457,7 @@ function handleCatalogueKeyboardShortcuts(event) {
 }
 
 onMounted(() => {
-  if (curationOpen.value || batchLookupOpen.value || ((isAuthors.value || isSeries.value) && !directoryComponent) || isClassifications.value || isPublishers.value || isSubjects.value || isLists.value || isInference.value || isDuplicates.value || isDetails.value) return
+  if (curationOpen.value || batchLookupOpen.value || ((isAuthors.value || isSeries.value) && !directoryComponent) || isClassifications.value || recordedDirectory.value || isSubjects.value || isLists.value || isInference.value || isDuplicates.value || isDetails.value) return
   if (!directoryComponent) void hydrateLanding()
   window.addEventListener('keydown', handleCatalogueKeyboardShortcuts)
   window.addEventListener('popstate', restoreCatalogueFromHistory)
@@ -2545,7 +2548,8 @@ async function toggleStar(item, event) {
           <NcAppNavigationItem :active="isAuthors" :href="`${catalogueRootUrl}?authors=1`" :name="t('library', 'Authors')"><template #icon><NavigationIcon name="authors" /></template></NcAppNavigationItem>
           <NcAppNavigationItem :active="isSeries" :href="`${catalogueRootUrl}?series=1`" :name="t('library', 'Series')"><template #icon><NavigationIcon name="series" /></template></NcAppNavigationItem>
           <NcAppNavigationItem :active="isSubjects" :href="catalogueRootUrl + '?subjects=1'" :name="t('library', 'Subjects')"><template #icon><NavigationIcon name="genres" /></template></NcAppNavigationItem>
-          <NcAppNavigationItem :active="isPublishers" :href="directoryUrl('publishers')" :name="t('library', 'Publishers')"><template #icon><NavigationIcon name="mappings" /></template></NcAppNavigationItem>
+          <NcAppNavigationItem :active="recordedDirectory === 'publication'" :href="directoryUrl('publications')" :name="t('library', 'Named publications')"><template #icon><NavigationIcon name="series" /></template></NcAppNavigationItem>
+          <NcAppNavigationItem :active="recordedDirectory === 'publisher'" :href="directoryUrl('publishers')" :name="t('library', 'Publishers')"><template #icon><NavigationIcon name="mappings" /></template></NcAppNavigationItem>
           <NcAppNavigationItem :active="isClassifications" :href="directoryUrl('classifications')" :name="t('library', 'Classifications')"><template #icon><NavigationIcon name="mappings" /></template></NcAppNavigationItem>
           <NcAppNavigationItem :href="generateUrl('/apps/library/shares')" :name="t('library', 'Shared libraries')"><template #icon><NavigationIcon name="shelves" /></template></NcAppNavigationItem>
           <li class="library-navigation-group-label"><h2>{{ t('library', 'Your collections') }}</h2></li>
@@ -2571,7 +2575,7 @@ async function toggleStar(item, event) {
         </NcAppNavigationList>
       </template>
       <template #footer>
-        <section v-if="!curationOpen && !batchLookupOpen && !isAuthors && !isSeries && !isClassifications && !isPublishers && !isSubjects && !isLists && !isInference && !isDuplicates && !isDetails && !isHome && !isStatistics && !isQuality && !isShelves && !reviewActive" class="library-sidebar-filter-section" aria-labelledby="library-sidebar-filters-heading">
+        <section v-if="!curationOpen && !batchLookupOpen && !isAuthors && !isSeries && !isClassifications && !recordedDirectory && !isSubjects && !isLists && !isInference && !isDuplicates && !isDetails && !isHome && !isStatistics && !isQuality && !isShelves && !reviewActive" class="library-sidebar-filter-section" aria-labelledby="library-sidebar-filters-heading">
           <h2 id="library-sidebar-filters-heading">{{ t('library', 'Filters') }}</h2>
           <form method="get" class="library-filter-bar library-sidebar-filters" :aria-label="t('library', 'Catalogue search and filters')" @submit.prevent>
             <CatalogueFilterBuilder :group="editableRules" :choices="ruleChoices" :suggest="suggestRule" :scope="ruleScope" @apply="applyRuleGroup" />
@@ -2603,7 +2607,7 @@ async function toggleStar(item, event) {
   <FilingWorkbench v-else-if="filingOpen" :key="filingHistory" :item-ids="actionIds" :filters="actionFilters" :locked-scope="!!actionScope" :reviewed="reviewedFiling" :history-only="filingHistory" :request-token="requestToken" @close="closeFiling" @queued="filingQueued">
     <template v-if="actionScope && !filingHistory" #scope><CatalogueActionScope :scope="actionScope" /></template>
   </FilingWorkbench>
-  <CurationWorkbench v-else-if="curationOpen" :request-token="requestToken" :item-ids="actionIds" :author-scope="authorReplacementScope" :subject-scope="bulkSubjectScope" :subject-directory-edit="subjectDirectoryEdit" :locked-scope="!!actionScope" :scope-summary="bulkSubjectChips" :matched-count="actionScope?.count ?? pagination.total" @close="closeCuration()" @lookup="openIncomingLookup" @file="openReviewedFiling" @subject-files="openSubjectFileReview" @changed="batchLookupChanged = true">
+  <CurationWorkbench v-else-if="curationOpen" :return-label="recordedDirectory === 'publisher' ? t('library', 'Publishers') : recordedDirectory ? t('library', 'Named publications') : undefined" :request-token="requestToken" :item-ids="actionIds" :author-scope="authorReplacementScope" :subject-scope="bulkSubjectScope" :subject-directory-edit="subjectDirectoryEdit" :locked-scope="!!actionScope" :scope-summary="bulkSubjectChips" :matched-count="actionScope?.count ?? pagination.total" @close="closeCuration()" @lookup="openIncomingLookup" @file="openReviewedFiling" @subject-files="openSubjectFileReview" @changed="batchLookupChanged = true">
     <template v-if="actionScope" #scope><CatalogueActionScope :scope="actionScope" /></template>
   </CurationWorkbench>
   <MetadataBatchLookup v-else-if="batchLookupOpen" :shelf="lookupShelf" :shelf-root-id="lookupShelfRoot" :item-ids="actionScope ? actionIds : (selectedItemIds.length ? selectedItemIds : readCurationContext().selected)" :return-to-incoming="returningToIncoming()" :request-token="requestToken" @changed="batchLookupChanged = true" @close="closeBatchLookup" />
@@ -2612,7 +2616,7 @@ async function toggleStar(item, event) {
   <Authors v-else-if="isAuthors && !directoryComponent" :settings-url="settingsUrl" :request-token="requestToken" :catalogue-url="catalogueRootUrl" />
   <Series v-else-if="isSeries && !directoryComponent" :request-token="requestToken" :catalogue-url="catalogueRootUrl" />
   <Classifications v-else-if="isClassifications" :catalogue-url="catalogueRootUrl" :filters="activeFilters" />
-  <Publishers v-else-if="isPublishers" :request-token="requestToken" :catalogue-url="catalogueRootUrl" :filters="activeFilters" :may-edit="canManageCatalogue" />
+  <RecordedGroups v-else-if="recordedDirectory" :key="recordedDirectory" :field="recordedDirectory" :request-token="requestToken" :catalogue-url="catalogueRootUrl" :filters="activeFilters" :may-edit="canManageCatalogue" />
   <Subjects v-else-if="isSubjects" :request-token="requestToken" :catalogue-url="catalogueRootUrl" :filters="activeFilters" :filter-chips="resettableFilterChips" @edit-subject="openSubjectDirectoryEdit" @merge-subjects="openSubjectMerge" />
   <section v-else-if="showSavedSearches" class="library-panel" aria-labelledby="library-saved-searches-heading">
     <h1 id="library-saved-searches-heading">{{ t('library', 'Saved searches') }}</h1>
@@ -2920,6 +2924,7 @@ async function toggleStar(item, event) {
     <section v-if="isDiscoveryPage" class="library-discovery-hero" aria-labelledby="library-discovery-heading">
       <p class="library-muted library-catalogue-eyebrow">{{ discoveryKindLabel }}</p>
       <h3 id="library-discovery-heading" :title="isCreatorDiscoveryPage ? t('library', 'Items by this creator, sorted by publication context when available.') : (isYearDiscoveryPage ? t('library', 'Items from this publication year, sorted by publication date when available.') : t('library', 'Items in this publication, sorted by issue/date context when available.'))">{{ discoveryTitle }}</h3>
+      <a v-if="isPublicationDiscoveryPage" :href="publicationGroupUrl(discoveryTitle)">{{ t('library', 'Open publication group') }}</a>
       <div class="library-discovery-hero-metrics" :aria-label="t('library', 'Discovery summary')">
         <span>{{ limitedResultLabel || (pagination.total === null ? t('library', 'Counting results…') : n('library', '%n item', '%n items', pagination.total)) }}</span>
         <span v-if="publicationIssueContext?.earliestYear && publicationIssueContext?.latestYear">{{ publicationIssueContext.earliestYear }}–{{ publicationIssueContext.latestYear }}</span>

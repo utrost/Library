@@ -25,13 +25,20 @@ final class CurationJobService {
     }
 
     public function createPublisherRename(string $uid, string $source, string $name, string $requestId): array {
+        return $this->createGroupChange($uid, 'publisher', 'rename', $source, $name, $requestId);
+    }
+
+    public function createGroupChange(string $uid, string $field, string $action, string $source, string $name, string $requestId): array {
+        if (!in_array($field, ['publication','publisher'], true)) throw new \InvalidArgumentException('field');
+        if ($action === 'merge') return $this->createMerge($uid, $field, [$name, $source], $name, $requestId);
+        if ($action !== 'rename') throw new \InvalidArgumentException('action');
         $source = $this->mergeLabel($source, false);
         $name = $this->mergeLabel($name, false);
         if ($source === '' || $name === '' || $source === $name) {
             throw new \InvalidArgumentException('invalid_selection');
         }
-        // Use the reviewed publisher operation for its exact-credit checks, receipts and undo.
-        return $this->createJob($uid, [], ['field'=>'publisher', 'mode'=>'merge', 'rename'=>true, 'value'=>[$name, $source]],
+        // Use the reviewed merge operation for its exact-credit checks, receipts and undo.
+        return $this->createJob($uid, [], ['field'=>$field, 'mode'=>'merge', 'rename'=>true, 'value'=>[$name, $source]],
             $requestId, [], false, merge: true);
     }
 
@@ -67,12 +74,15 @@ final class CurationJobService {
     private function mergeSnapshot(string $uid, array $spec): array {
         $values = $spec['value'];
         $catalogue = $this->catalogue ?? \OCP\Server::get(CatalogueQueryService::class);
+        if ($spec['field'] === 'publication') {
+            return $catalogue->groupChangeSnapshot($uid, 'publication', $values, 5000, $spec['rename'] ?? false);
+        }
         if ($spec['field'] === 'publisher') {
             $mappings = $this->valueMappings ?? \OCP\Server::get(MetadataValueMappingService::class);
             if ($mappings->sourcesForSelection($uid, 'publisher', $values[0])[0] !== $values[0]) {
                 throw new \DomainException('publisher_merge_target_mapped');
             }
-            return $catalogue->publisherMergeSnapshot($uid, $values, 5000, $spec['rename'] ?? false);
+            return $catalogue->groupChangeSnapshot($uid, 'publisher', $values, 5000, $spec['rename'] ?? false);
         }
         $topics = \OCP\Server::get(SubjectTopics::class);
         if (mb_strtolower($topics->canonical($uid, $values[0])) !== mb_strtolower($values[0])) {
@@ -224,8 +234,8 @@ final class CurationJobService {
         elseif ($field==='part') { if ($links['series']===null) throw new \DomainException('series_required');$links['part']=$value; }
         elseif ($field === 'subjects') {
             $metadata['subjects'] = $this->proposeSubjects($uid, $item['subjects'], $spec['mode'], $value);
-        } elseif ($field === 'publisher' && $spec['mode'] === 'merge') {
-            $metadata['publisher'] = in_array($item['publisher'], array_slice($value, 1), true) ? $value[0] : $item['publisher'];
+        } elseif ($spec['mode'] === 'merge' && in_array($field, ['publisher','publication'], true)) {
+            $metadata[$field] = in_array($item[$field], array_slice($value, 1), true) ? $value[0] : $item[$field];
         } else $metadata[match($field) { 'sourceSeries'=>'series','sourceSubjects'=>'subjects',default=>$field }]=$value;
         foreach ($beforeLinks as $key=>$v) $links['before'.ucfirst($key)]=$v;
         return ['metadata'=>$metadata,'links'=>$links,'before'=>$this->history->snapshot($item),'beforeSources'=>$item['fieldSources'] ?? [],'revision'=>$item['metadataRevision'],'fileId'=>$item['fileId'],'etag'=>$item['liveEtag'],'title'=>$item['title']];
@@ -277,7 +287,7 @@ final class CurationJobService {
     public function appliedDirectoryItems(string $uid, string $id, string $field): array {
         $job = $this->job($uid, $id);
         $spec = $job['data']['spec'];
-        if (!in_array($field, ['publisher', 'subjects'], true) || $spec['field'] !== $field
+        if (!in_array($field, ['publisher', 'subjects', 'publication'], true) || $spec['field'] !== $field
             || (!($job['data']['subjectDirectory'] ?? false) && $spec['mode'] !== 'merge')
             || !in_array($job['status'], ['complete', 'cancelled'], true)) {
             throw new \DomainException('invalid_transition');

@@ -8,6 +8,7 @@ export async function curationRequest(path, requestToken, data = {}, signal) {
   const body = await response.json().catch(() => ({}))
   const messages = {
     batch_limit: t('library', 'This merge affects more than 5,000 publications. Select fewer names.'),
+    publication_name_exists: t('library', 'This publication name already exists. Choose Merge to combine the groups.'),
     publisher_name_exists: t('library', 'This publisher already exists. Use Merge publishers to combine the two names.'),
     publisher_merge_target_mapped: t('library', 'The publisher to keep is mapped to another name. Choose a different publisher or update the mapping first.'),
     subject_merge_target_mapped: t('library', 'The subject to keep is mapped to another label. Choose a different subject or update the mapping first.'),
