@@ -50,5 +50,6 @@ jobs:
           npm ci
           npm audit --audit-level=high --omit=dev
           npm run check:translations
+          node --test scripts/pool-strings.test.mjs
           npm run build
           bash scripts/check-release-frontend.sh
