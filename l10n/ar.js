@@ -2706,7 +2706,6 @@ OC.L10N.register(
         "Loading cover…": "جارٍ تحميل الغلاف…",
         "Paste cover": "لصق الغلاف",
         "Save to catalogue": "حفظ في الفهرس",
-        "Save and write to file": "حفظ وكتابة في الملف",
         "Edit before saving": "تعديل قبل الحفظ",
         "Add group": "إضافة مجموعة",
         "Remove group": "إزالة المجموعة",
