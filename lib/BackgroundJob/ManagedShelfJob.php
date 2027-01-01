@@ -10,6 +10,7 @@ use OCP\BackgroundJob\TimedJob;
 
 final class ManagedShelfJob extends TimedJob {
     public const INTERVAL = 60;
+    private const DRAIN_SECONDS = 150;
 
     public function __construct(ITimeFactory $time, private ManagedShelfSync $sync, private QualityFiling $quality, private ShelfWorkQueue $queue) {
         parent::__construct($time);
@@ -23,5 +24,8 @@ final class ManagedShelfJob extends TimedJob {
         return parent::getInterval();
     }
 
-    protected function run($argument): void { $this->sync->background(); $this->quality->background(); }
+    protected function run($argument): void {
+        $this->sync->background(drainSeconds: self::DRAIN_SECONDS);
+        $this->quality->background();
+    }
 }
