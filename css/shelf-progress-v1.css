@@ -1,0 +1,27 @@
+.library-shelf-sync .library-progress-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+    align-items: start;
+    gap: .5rem;
+    margin-block: .5rem 1rem;
+}
+.library-progress-card {
+    border-inline-start: .25rem solid var(--color-border);
+    border-radius: var(--border-radius);
+    background: var(--color-background-hover);
+}
+.library-progress-card:is([data-state="synced"], [data-state="moved"], [data-state="already"]) {
+    border-inline-start-color: var(--color-success);
+}
+.library-progress-card:is([data-state="decision"], [data-state="retry"], [data-state="attention"], [data-state="mount"]) {
+    border-inline-start-color: var(--color-warning);
+}
+.library-progress-card[data-state="blocked"] { border-inline-start-color: var(--color-error); }
+.library-progress-card[data-state="pending"] { border-inline-start-color: var(--color-primary-element); }
+.library-progress-card summary { cursor: pointer; padding: .65rem; min-block-size: 44px; box-sizing: border-box; }
+.library-progress-card summary strong { float: inline-end; margin-inline-start: .5rem; font-variant-numeric: tabular-nums; }
+.library-progress-card summary:focus-visible { outline: 2px solid var(--color-main-text); outline-offset: 1px; }
+.library-progress-card p { margin: 0; padding: 0 .65rem .65rem; }
+.library-shelf-sync .library-progress-live { display: flex; align-items: center; gap: .5rem; }
+.library-shelf-sync [hidden] { display: none !important; }
+.library-shelf-sync [data-progress-message]:empty { display: none; }

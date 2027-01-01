@@ -6,6 +6,81 @@ document.addEventListener('DOMContentLoaded', () => {
     const status = review.querySelector('[data-shelf-review-status]')
     const parts = ['[data-shelf-review-counts]', '[data-shelf-review-missing]', '[data-shelf-review-results]']
     let saving = false
+    const page = review.closest('.library-shelf-sync')
+    const toggle = review.querySelector('[data-live-toggle]')
+    const message = review.querySelector('[data-progress-message]')
+    let timer
+    let request
+
+    function stopPolling() {
+        clearTimeout(timer)
+        request?.abort()
+        request = null
+    }
+
+    function schedulePoll() {
+        clearTimeout(timer)
+        if (toggle.checked && !document.hidden && !saving) timer = setTimeout(refreshProgress, 30000)
+    }
+
+    async function refreshProgress() {
+        if (document.hidden || !toggle.checked || saving) return
+        const controller = new AbortController()
+        request = controller
+        const timeout = setTimeout(() => controller.abort(), 15000)
+        try {
+            const response = await fetch(review.dataset.progressUrl, { cache: 'no-store', signal: controller.signal })
+            if (!response.ok) throw new Error()
+            const data = await response.json()
+            if (request !== controller || saving || document.hidden || !toggle.checked) return
+            if (typeof data.context !== 'string' || !data.books || !data.filing) throw new Error()
+            if (data.context !== review.dataset.progressContext) {
+                toggle.checked = false
+                const apply = page.querySelector('[data-progress-apply]')
+                if (apply) apply.disabled = true
+                message.textContent = t('library', 'Shelf settings changed. Refresh the page to see the current shelf.')
+                return
+            }
+            for (const cell of page.querySelectorAll('[data-progress-count]')) {
+                const [area, key] = cell.dataset.progressCount.split('.')
+                cell.textContent = String(data[area][key] ?? 0)
+            }
+            for (const time of review.querySelectorAll('[data-progress-time]')) {
+                time.textContent = data[time.dataset.progressTime]
+                time.parentElement.hidden = !time.textContent
+            }
+            const apply = page.querySelector('[data-progress-apply]')
+            if (apply) apply.disabled = data.filingState !== 'ready'
+            for (const note of page.querySelectorAll('[data-filing-note]')) {
+                note.hidden = note.dataset.filingNote !== data.filingState
+            }
+            review.querySelector('#library-shelf-mount-access').hidden = !data.books.mount
+            message.textContent = ''
+        } catch {
+            if (request === controller && toggle.checked && !document.hidden && !saving) {
+                message.textContent = t('library', 'Could not refresh counters. Showing the last values and retrying automatically.')
+            }
+        } finally {
+            clearTimeout(timeout)
+            if (request === controller) {
+                request = null
+                schedulePoll()
+            }
+        }
+    }
+
+    function resumePolling() {
+        stopPolling()
+        if (toggle.checked && !document.hidden && !saving) refreshProgress()
+    }
+
+    review.querySelector('[data-live-control]').hidden = false
+    toggle.addEventListener('change', () => {
+        message.textContent = ''
+        resumePolling()
+    })
+    document.addEventListener('visibilitychange', resumePolling)
+    schedulePoll()
 
     function scroller(element) {
         for (let node = element.parentElement; node && node !== document.body; node = node.parentElement) {
@@ -24,6 +99,7 @@ document.addEventListener('DOMContentLoaded', () => {
         event.preventDefault()
         if (saving) return
         saving = true
+        stopPolling()
         const initialFocus = document.activeElement
         button.setAttribute('aria-disabled', 'true')
         status.textContent = ''
@@ -78,6 +154,7 @@ document.addEventListener('DOMContentLoaded', () => {
         } finally {
             button.removeAttribute('aria-disabled')
             saving = false
+            schedulePoll()
         }
     })
 })
