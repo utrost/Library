@@ -2353,7 +2353,10 @@ final class CatalogueQueryService {
 
     private function restrictToPeriodicals(IQueryBuilder $qb): void {
         $types = $qb->createNamedParameter(ItemMetadata::PERIODICAL_TYPES, IQueryBuilder::PARAM_STR_ARRAY);
-        $qb->andWhere("(r.browse_mode='periodicals' OR (r.browse_mode='mixed' AND i.publication_type IN ($types)))");
+        $qb->andWhere("(r.browse_mode='periodicals'
+            OR (r.browse_mode IN ('mixed','comics') AND i.publication_type IN ($types))
+            OR (r.browse_mode='comics' AND i.publication_type='comic'
+                AND NULLIF(TRIM(i.publication),'') IS NOT NULL AND NULLIF(TRIM(i.printed_issue),'') IS NOT NULL))");
     }
 
     private function applyCatalogueFilters(IQueryBuilder $qb, string $userId, array $filters, ?array $window, ?bool &$boundedLiteralSearch = null, ?bool &$candidatePage = null, bool $defaultVisibility = true): void {

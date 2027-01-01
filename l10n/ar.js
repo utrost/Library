@@ -4,7 +4,7 @@ OC.L10N.register(
         "Mixed": "مختلط",
         "Browse shelf as": "تصفّح الرف بصفته",
         "Save browsing preference": "حفظ تفضيل التصفح",
-        "Periodicals use the recorded publication name, or the first folder on a Periodicals shelf. Mixed shelves include named magazines and journals.": "تُعرض الدوريات باسم المنشور المسجّل أو باسم المجلد الأول في رف الدوريات. وتشمل الرفوف المختلطة المجلات والدوريات العلمية ذات الأسماء المسجّلة.",
+        "Periodicals shelves can group issues by folder. Mixed and Comics shelves include named magazines and journals. Comics shelves also include comics with a publication name and a printed issue.": "يمكن لرفوف الدوريات تجميع الأعداد حسب المجلد. تشمل الرفوف المختلطة ورفوف القصص المصورة المجلات والدوريات العلمية ذات الأسماء المسجلة. وتشمل رفوف القصص المصورة أيضًا القصص التي لها اسم منشور ورقم عدد مطبوع.",
         "Periodicals": "الدوريات",
         "Search periodicals": "البحث في الدوريات",
         "Open periodical": "فتح الدورية",

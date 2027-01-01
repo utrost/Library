@@ -4,7 +4,7 @@ OC.L10N.register(
         "Mixed": "Gemischt",
         "Browse shelf as": "Regal durchsuchen als",
         "Save browsing preference": "Ansichtseinstellung speichern",
-        "Periodicals use the recorded publication name, or the first folder on a Periodicals shelf. Mixed shelves include named magazines and journals.": "Periodika verwenden den erfassten Publikationsnamen oder den ersten Ordner im Periodika-Regal. Aus gemischten Regalen werden Magazine und Fachzeitschriften mit Publikationsnamen angezeigt.",
+        "Periodicals shelves can group issues by folder. Mixed and Comics shelves include named magazines and journals. Comics shelves also include comics with a publication name and a printed issue.": "Periodika-Regale können Ausgaben nach Ordner gruppieren. Gemischte Regale und Comic-Regale enthalten Magazine und Fachzeitschriften mit Publikationsnamen. Bei Comics zählen auch Hefte mit Publikationsnamen und gedruckter Heftnummer.",
         "Periodicals": "Periodika",
         "Search periodicals": "Periodika suchen",
         "Open periodical": "Periodikum öffnen",

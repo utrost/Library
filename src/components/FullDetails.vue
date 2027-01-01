@@ -88,7 +88,7 @@ const nativeReaderUrl = computed(() => rustreaderLink(item.value, context.value?
 const fileSize = computed(() => formatFileSize(item.value?.fileSize, document.documentElement.lang || 'en'))
 const exactFileSize = computed(() => formatFileSize(item.value?.fileSize, document.documentElement.lang || 'en', true))
 const draft = reactive({})
-const hasIssueMetadata = computed(() => ['magazine', 'journal'].includes(draft.publicationType)
+const hasIssueMetadata = computed(() => ['comic', 'magazine', 'journal'].includes(draft.publicationType)
   || [draft, item.value].some(source => source?.printedIssue || source?.coverDateLabel || source?.coverDateEnd))
 const canDownload = computed(() => item.value?.downloadUrl && item.value.scanStatus !== 'missing')
 const canSyncReading = computed(() => item.value && !shared.value && !item.value.markedForDeletionAt && item.value.scanStatus !== 'missing'
