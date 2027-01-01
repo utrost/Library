@@ -22,11 +22,12 @@ final class ItemMetadata {
         'classifications',
     ];
 
+    public const PERIODICAL_TYPES = ['magazine', 'journal'];
+
     public const PUBLICATION_TYPES = [
         'book',
         'comic',
-        'magazine',
-        'journal',
+        ...self::PERIODICAL_TYPES,
         'manual',
         'catalogue',
         'other',

@@ -45,7 +45,7 @@ $user = Server::get(IUserManager::class)->createUser($uid, bin2hex(random_bytes(
 try {
     Server::get(IUserSession::class)->setUser($user);
     $folder = Server::get(IRootFolder::class)->getUserFolder($uid)->newFolder('Directory');
-    foreach ([['First','Press A','Red','One'], ['Second','Press B','Blue','Two']] as $args) {
+    foreach ([['First','Press A','Red','One'], ['Second','Press B','Blue','Two'], ['Novel','Book Press','Fiction','Journal A']] as $args) {
         $folder->newFile($args[0].'.epub', fixtureBook(...$args));
     }
     $root = Server::get(RootService::class)->saveRoot($uid, '/Directory', 'Directory');
@@ -99,14 +99,32 @@ try {
     $apply($jobs->createSubjectMerge($uid, ['Ruby','Blue'], 'Blue', $rid()));
     check(in_array('Keep', $book()['subjects'], true) && in_array('Blue', $book()['subjects'], true)
         && !in_array('Ruby', $book()['subjects'], true), 'Subject merge preserves other subjects');
-    $items->updateItem($uid, $first, ['publication'=>'Journal A','printedIssue'=>'09']);
-    $items->updateItem($uid, $second, ['publication'=>'Journal B']);
+    $novel = (int)$db->executeQuery('SELECT id FROM *PREFIX*library_items WHERE user_id=? AND title=?', [$uid, 'Novel'])->fetchOne();
+    $items->updateItem($uid, $novel, ['publicationType'=>'book', 'publication'=>'Book-only collection']);
+    check(!$catalogue->publicationDirectory($uid, [], 'Book-only', false, 1)['rows'], 'A named book collection is excluded');
+    $items->updateItem($uid, $first, ['publicationType'=>'magazine', 'publication'=>'Journal A','printedIssue'=>'09']);
+    $items->updateItem($uid, $second, ['publicationType'=>'journal', 'publication'=>'Journal B']);
+    reject(fn() => $jobs->createGroupChange($uid, 'publication', 'merge', 'Journal A', 'Book-only collection', $rid()), 'metadata_merge_selection_changed');
+    $items->updateItem($uid, $novel, ['publication'=>'Journal A']);
+    $scope = ['publication'=>'Journal A', 'periodicalOnly'=>'1'];
+    check($catalogue->countCatalogue($uid, $scope) === 1 && $catalogue->countCatalogue($uid, ['publication'=>'Journal A']) === 2, 'Periodical results omit a book with the same publication name');
+    $shared = Server::get(\OCA\Library\Service\SharedCatalogue::class)->query($uid, [], $scope, ['limit'=>20], publishersOnly: true);
+    check(count($shared['items']) === 1, 'Permission-window counts use the same type filter');
+    check($catalogue->publicationIssueContext($uid, 'Journal A', true)['itemCount'] === 1
+        && $catalogue->publicationIssueContext($uid, 'Journal A')['itemCount'] === 2, 'Filtered and legacy issue timelines');
+
     $groups = $catalogue->publicationDirectory($uid, [], 'journal', false, 1);
     check(array_column($groups['rows'], 'label') === ['Journal A','Journal B'] && (int)$groups['rows'][0]['publications'] === 1,
         'Named publications list exact labels and counts');
     check(!$catalogue->publicationDirectory($uid.'-other', [], 'journal', false, 1)['rows'], 'Directory ownership');
     reject(fn() => $jobs->createGroupChange($uid.'-other', 'publication', 'rename', 'Journal A', 'New', $rid()), 'metadata_merge_selection_changed');
     reject(fn() => $jobs->createGroupChange($uid, 'publication', 'rename', 'Journal A', 'Journal B', $rid()), 'publication_name_exists');
+    $stale = $jobs->createGroupChange($uid, 'publication', 'rename', 'Journal A', 'New periodical', $rid());
+    $advance($stale['id'], 'review');
+    $items->updateItem($uid, $first, ['publicationType'=>'other']);
+    reject(fn() => $jobs->control($uid, $stale['id'], 'approve'), 'metadata_merge_selection_changed');
+    check(!$catalogue->publicationDirectory($uid, [], 'Journal A', false, 1)['rows'], 'Other and Book types stay outside Periodicals');
+    $items->updateItem($uid, $first, ['publicationType'=>'magazine']);
     $renamePublication = $jobs->createGroupChange($uid, 'publication', 'rename', 'Journal A', 'Journal C', $rid());
     $advance($renamePublication['id'], 'review');
     check($book()['publication'] === 'Journal A', 'Publication preview is read only');
@@ -115,6 +133,7 @@ try {
     $apply($mergePublication);
     check($book()['publication'] === 'Journal B' && $book()['printedIssue'] === '09' && $book()['publisher'] === 'Press B',
         'Publication merge changes only the publication');
+    check($items->findItem($uid, $novel)['publication'] === 'Journal A', 'Periodical renames and merges preserve same-name book metadata');
     check($jobs->appliedDirectoryItems($uid,$mergePublication['id'],'publication') === [$first], 'File review uses the applied journal issues');
     $jobs->control($uid,$mergePublication['id'],'undo');
     $advance($mergePublication['id'], 'undone');

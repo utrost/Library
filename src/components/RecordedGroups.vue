@@ -11,7 +11,7 @@ import DirectorySearchForm from './DirectorySearchForm.vue'
 const props = defineProps({ field: String, catalogueUrl: String, filters: Object, mayEdit: Boolean, requestToken: String })
 const field = props.field
 const isPublisher = field === 'publisher'
-const title = isPublisher ? t('library', 'Publishers') : t('library', 'Named publications')
+const title = isPublisher ? t('library', 'Publishers') : t('library', 'Periodicals')
 const findKey = isPublisher ? 'findPublisher' : 'findPublication'
 const sortKey = field + 'Sort', pageKey = field + 'Page', windowsKey = field + 'Windows'
 const params = new URLSearchParams(location.search)
@@ -65,7 +65,10 @@ function groupUrl(label = '') {
 function publications(label) {
   const filters = new URLSearchParams(scope)
   filters.set(field, label)
-  if (!isPublisher) filters.set('sort', 'publicationIssue')
+  if (!isPublisher) {
+    filters.set('periodicalOnly', '1')
+    filters.set('sort', 'publicationIssue')
+  }
   return props.catalogueUrl + '?' + filters
 }
 function backToDirectory() { location.assign(groupUrl()) }
@@ -129,10 +132,11 @@ onBeforeUnmount(() => request?.abort())
   <section :class="['library-panel', 'library-' + field + '-directory']">
     <GroupPublications v-if="focus" :label="focus" :back-label="title" :results-url="publications(focus)" :catalogue-url="catalogueUrl" @back="backToDirectory">
       <RecordedGroupActions v-if="mayEdit && focusedRow?.credits?.length" :row="focusedRow" :field="field" :request-token="requestToken" />
-      <a v-if="!isPublisher && focusedRow?.credits?.length && !shared && !filters?.folder && !filters?.shelf" :href="generateUrl('/apps/library/publications/' + encodeURIComponent(focus))">{{ t('library', 'Browse issues') }}</a>
+      <a v-if="!isPublisher && focusedRow?.credits?.length && !shared && !filters?.folder && !filters?.shelf" :href="generateUrl('/apps/library/publications/' + encodeURIComponent(focus)) + '?periodicalOnly=1'">{{ t('library', 'Browse issues') }}</a>
     </GroupPublications>
     <header v-else class="directory-heading"><h1>{{ title }}</h1></header>
-    <DirectorySearchForm v-if="!focus" :kind="field" :label="isPublisher ? t('library', 'Search publishers') : t('library', 'Search publications')" v-model:query="query" v-model:sort="sort" @search="submit" />
+    <p v-if="!focus && !isPublisher">{{ t('library', 'Magazines and journals are grouped by their publication name. Set the type and publication name in item details.') }}</p>
+    <DirectorySearchForm v-if="!focus" :kind="field" :label="isPublisher ? t('library', 'Search publishers') : t('library', 'Search periodicals')" v-model:query="query" v-model:sort="sort" @search="submit" />
     <p v-if="mayEdit && isPublisher && !focus" class="directory-toolbar">
       <a :href="mappings">{{ t('library', 'Group spellings and translations') }}</a>
       <a :href="mappings + '&merge=1'">{{ t('library', 'Merge publishers') }}</a>

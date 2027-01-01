@@ -67,7 +67,7 @@ async function preview() {
           :minimum="1" :search="destinations" :disabled="busy" @update:model-value="name = ''" @choose="name = $event.label" />
         <p v-if="name"><bdi>{{ source }}</bdi> → <bdi>{{ name }}</bdi></p>
       </template>
-      <p>{{ t('library', 'Review matching books across all your shelves.') }}</p>
+      <p>{{ field === 'publication' ? t('library', 'Review matching magazine and journal issues across all your shelves.') : t('library', 'Review matching books across all your shelves.') }}</p>
       <button type="submit" :disabled="busy || !name.trim() || name.trim() === source">{{ t('library', 'Review change') }}</button>
       <button type="button" :disabled="busy" @click="cancel">{{ t('library', 'Cancel') }}</button>
       <p v-if="error" role="alert">{{ error }}</p>

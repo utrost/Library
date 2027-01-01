@@ -11,6 +11,8 @@ Library can preview metadata suggested by your folder and filename conventions. 
 
 ## Magazine issues and cover dates
 
+In **Discover → Periodicals**, Library groups items whose **Type** is **Magazine** or **Journal** by their **Publication / periodical** name. You can set both fields in item details. **Discover → Series** uses the series assignment and part number. An issue can belong to both, for example when it is also part of a separately numbered collection.
+
 Select a shelf and issue folder, load the sample, then expand **Magazine issues and dates**. The preview uses catalogue paths and reads no book contents. A printed issue such as `No. 064` stays separate from a collection's series position. A cover date can be a year, month, day or range. The original wording remains available alongside the normalized dates.
 
 For a monthly run, select **Month/year** to interpret `11-2006` as November 2006. A weekly run may use the same label for issue 11 of 2006. Choose **Issue/year** for that run. Review the paths and select the fields to apply on each page. Ambiguous or unmatched records remain visible. Applied batches appear in recent metadata history with Undo. An existing date can only be replaced through a reviewed change.
