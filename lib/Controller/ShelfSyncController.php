@@ -4,7 +4,7 @@ namespace OCA\Library\Controller;
 
 use OCA\Library\Service\ManagedShelfSync;
 use OCP\AppFramework\Controller;
-use OCP\AppFramework\Http\{TemplateResponse,RedirectResponse};
+use OCP\AppFramework\Http\{TemplateResponse,RedirectResponse,JSONResponse};
 use OCP\AppFramework\Http\Attribute\{NoAdminRequired,NoCSRFRequired};
 use OCP\{IRequest,IURLGenerator,IUserSession};
 
@@ -13,7 +13,7 @@ final class ShelfSyncController extends Controller {
         private \OCA\Library\Service\DirectDiskScan $disk, private \OCA\Library\Service\RootService $roots,
         private \OCP\Files\IRootFolder $files, private \OCP\IGroupManager $groups,
         private \OCP\Lock\ILockingProvider $locks, private \OCA\Library\Service\ScanJobService $scans,
-        private \OCP\BackgroundJob\IJobList $jobs) { parent::__construct($appName,$request); }
+        private \OCP\BackgroundJob\IJobList $jobs, private \OCP\IL10N $l10n) { parent::__construct($appName,$request); }
 
     private function diskPath(string $uid, int $root): ?string {
         $shelf = $this->roots->findRoot($uid, $root);
@@ -30,11 +30,13 @@ final class ShelfSyncController extends Controller {
 
     #[NoAdminRequired]
     #[NoCSRFRequired]
-    public function index(int $root,string $filter='attention',int $after=0,int $queued=0): TemplateResponse {
+    public function index(int $root,string $filter='attention',int $after=0,int $queued=0,bool $progress=false): TemplateResponse|JSONResponse {
         $uid=$this->session->getUser()?->getUID();
         try {
             if (!$uid) throw new \OutOfBoundsException();
-            $data=$this->sync->status($uid,$root,$filter,max(0,$after));
+            $data=$this->sync->status($uid,$root,$filter,max(0,$after),$progress);
+            $data['progress']=$this->progressSummary($data);
+            if ($progress) return new JSONResponse($data['progress']);
             $job=$queued>0 ? $this->scans->getJob($uid,$queued) : null;
             $data['diskJob']=$job && (int)$job['rootId']===$root && $job['scopeType']==='folder' ? $job : null;
             $data['diskAvailable'] = $this->diskPath($uid,$root) !== null;
@@ -46,6 +48,23 @@ final class ShelfSyncController extends Controller {
                 'url'=>$this->urls->linkToRoute('library.shelfsync.index',['root'=>$root]), 'settingsUrl'=>$this->settingsUrl($root), 'hasShelf'=>true];
             return new TemplateResponse('library','shelf-sync',$data);
         } catch (\InvalidArgumentException|\OutOfBoundsException) { return $this->error(404, $root); }
+    }
+
+    private function progressSummary(array $data): array {
+        $counts=$data['counts'];
+        $books=array_map('intval',array_column($counts,'books','status')) + $data['attentionCounts'];
+        foreach (['indexing','imports','writes','moves'] as $key) $books[$key]=(int)array_sum(array_column($counts,$key));
+        $oldest=array_filter(array_column($counts,'oldest'));
+        $latest=array_filter(array_column($counts,'latest_progress'));
+        $batch=$data['filingBatch'];
+        $busy=$batch && (!$batch['discovered'] || !empty($data['filingCounts']['pending']));
+        return [
+            'books'=>(object)$books,'filing'=>(object)$data['filingCounts'],
+            'context'=>implode('/',[$data['policy']['sync_epoch'],$data['policy']['filing_generation'],$batch['id'] ?? '']),
+            'filingState'=>!$data['writable'] ? 'readonly' : ($busy ? 'running' : 'ready'),
+            'oldest'=>$oldest ? $this->l10n->l('datetime',(int)min($oldest)) : '',
+            'latest'=>$latest ? $this->l10n->l('datetime',(int)max($latest)) : '',
+        ];
     }
 
     private function settingsUrl(int $root): string {

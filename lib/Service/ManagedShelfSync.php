@@ -139,7 +139,7 @@ final class ManagedShelfSync {
         return $this->db->executeQuery('SELECT s.*,i.title,f.cached_path,f.file_id,f.id AS source_row,f.extension,f.scan_status,f.scan_error,f.local_revision FROM *PREFIX*library_shelf_sync s JOIN *PREFIX*library_items i ON i.id=s.item_id AND i.user_id=s.user_id JOIN *PREFIX*library_files f ON f.id=i.library_file_id AND f.root_id=s.root_id AND f.user_id=s.user_id JOIN *PREFIX*library_roots r ON r.id=s.root_id AND r.user_id=s.user_id AND r.sync_epoch=s.epoch WHERE s.user_id=? AND s.item_id=?',[$uid,$item])->fetchAssociative() ?: throw new \OutOfBoundsException('book_unavailable');
     }
 
-    public function status(string $uid,int $root,string $filter='attention',int $after=0): array {
+    public function status(string $uid,int $root,string $filter='attention',int $after=0,bool $summaryOnly=false): array {
         $p = $this->policy($uid,$root);
         if (!in_array($filter,['all','pending','attention','synced','missing',...ShelfAttention::GROUPS],true)) throw new \InvalidArgumentException('invalid_filter');
         $args=[$uid,$root,$p['sync_epoch']];
@@ -150,6 +150,10 @@ final class ManagedShelfSync {
         $attention=array_column($counts,null,'status')['attention'] ?? [];
         $groups=[];
         foreach (ShelfAttention::GROUPS as $group) $groups[$group]=(int)($attention[$group.'_books'] ?? 0);
+        $batch=json_decode($p['filing_batch'] ?? '{}',true);
+        $summary=['filingBatch'=>$batch,'filingCounts'=>$batch ? $this->rollout->counts($root,$batch):[],
+            'policy'=>$p,'writable'=>$this->writable($uid,$p),'counts'=>$counts,'attentionCounts'=>$groups];
+        if ($summaryOnly) return $summary;
         $condition = match (true) {
             $filter==='all' => '',
             in_array($filter,ShelfAttention::GROUPS,true) => " AND status='attention' AND attention_group=?",
@@ -174,8 +178,7 @@ final class ManagedShelfSync {
             $r['filingReason']=$e['filingReason'] ?? null;
             $r['custom']=!empty($e['custom']);
         }
-        $batch=json_decode($p['filing_batch'] ?? '{}',true);
-        return ['filingBatch'=>$batch,'filingCounts'=>$batch ? $this->rollout->counts($root,$batch):[],'policy'=>$p,'writable'=>$this->writable($uid,$p),'counts'=>$counts,'attentionCounts'=>$groups,'books'=>$rows,'more'=>$more];
+        return $summary + ['books'=>$rows,'more'=>$more];
     }
 
     public function decide(string $uid,int $root,int $id,string $field,string $choice,string $token): void {

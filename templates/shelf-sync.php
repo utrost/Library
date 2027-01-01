@@ -4,8 +4,9 @@ declare(strict_types=1);
 use OCA\Library\Presentation\PublicationDate;
 
 style('library', 'shelf-sync');
-script('library', 'shelf-sync-review');
-$states = ['pending' => $l->t('Syncing'), 'attention' => $l->t('Needs attention'), 'synced' => $l->t('In sync'), 'missing' => $l->t('File missing')];
+style('library', 'shelf-progress-v1');
+script('library', 'shelf-sync-review-v2');
+$states = ['pending' => $l->t('Queued or syncing'), 'attention' => $l->t('Needs attention'), 'synced' => $l->t('In sync'), 'missing' => $l->t('File missing')];
 $groups = ['decision'=>$l->t('Needs a decision'), 'retry'=>$l->t('Waiting to retry'), 'blocked'=>$l->t('Blocked'),'mount'=>$l->t('Books on read-only storage')];
 $reasons = [
     'mount_read_only'=>$l->t('Restore write access to this mount.'),
@@ -40,6 +41,14 @@ $displayValues = static function (string $field, array $values): string {
     if ($field === 'publicationDate') $values = array_map(PublicationDate::forEditor(...), $values);
     return implode(' · ', $values) ?: '—';
 };
+$metric = static function (string $area, string $key, string $label, string $help, int $count): void { ?>
+    <details class="library-progress-card" data-state="<?php p($key); ?>">
+        <summary title="<?php p($help); ?>"><span><?php p($label); ?></span>
+            <strong data-progress-count="<?php p($area.'.'.$key); ?>"><?php p($count); ?></strong>
+        </summary>
+        <p><?php p($help); ?></p>
+    </details>
+<?php };
 $hidden = static function (string $action, int $id = 0, string $field = '', string $token = '') use ($_): void {
     foreach (['requesttoken' => $_['requestToken'], 'action' => $action, 'item' => $id,
         'field' => $field, 'token' => $token, 'filter' => $_['filter'], 'after' => $_['after']] as $name => $value) { ?>
@@ -62,6 +71,7 @@ $hidden = static function (string $action, int $id = 0, string $field = '', stri
         $rule = $policy['convention'];
         $shelfName = $policy['label'] ?: $policy['path'];
         $writable = $_['writable'];
+        $progress = $_['progress'];
     ?>
     <div class="library-shelf-sync-identity">
         <div>
@@ -172,23 +182,33 @@ $hidden = static function (string $action, int $id = 0, string $field = '', stri
         <form method="post" action="<?php p($_['action']); ?>">
             <?php $hidden('apply-convention', 0, '', bin2hex(random_bytes(16))); ?>
             <input type="hidden" name="generation" value="<?php p($policy['filing_generation']); ?>">
-            <button <?php if (!$writable || ($_['filingBatch'] && (!$_['filingBatch']['discovered'] || !empty($_['filingCounts']['pending'])))) print_unescaped('disabled'); ?>>
+            <button data-progress-apply aria-describedby="library-filing-note" <?php if ($progress['filingState'] !== 'ready') print_unescaped('disabled'); ?>>
                 <?php p($l->t('Apply convention to existing books')); ?>
             </button>
         </form>
+        <div id="library-filing-note">
+            <p data-filing-note="running" <?php if ($progress['filingState'] !== 'running') p('hidden'); ?>><?php p($l->t('A filing batch is already running. You can apply the convention again when it finishes.')); ?></p>
+            <p data-filing-note="readonly" <?php if ($progress['filingState'] !== 'readonly') p('hidden'); ?>><?php p($l->t('Filing requires a writable shelf.')); ?></p>
+        </div>
         <?php if ($_['filingBatch']): ?>
-            <dl class="library-shelf-sync-metrics">
-                <?php foreach (['pending' => $l->t('Pending'), 'moved' => $l->t('Completed moves'), 'already' => $l->t('Already filed'),
-                    'custom' => $l->t('Custom location'), 'skipped' => $l->t('Skipped'), 'attention' => $l->t('Needs attention')] as $key => $label): ?>
-                    <div><dt><?php p($label); ?></dt><dd><?php p((int)($_['filingCounts'][$key] ?? 0)); ?></dd></div>
-                <?php endforeach; ?>
-            </dl>
+            <h3><?php p($l->t('Current filing batch')); ?></h3>
+            <div class="library-progress-grid">
+                <?php foreach ([
+                    'pending'=>[$l->t('Pending'),$l->t('Books still waiting for a filing outcome in this batch.')],
+                    'moved'=>[$l->t('Completed moves'),$l->t('Books moved to their target folder or filename in this filing batch.')],
+                    'already'=>[$l->t('Already filed'),$l->t('Books already at the location specified by the convention.')],
+                    'custom'=>[$l->t('Custom location'),$l->t('Books keeping a manually chosen location.')],
+                    'skipped'=>[$l->t('Skipped'),$l->t('Books skipped during this filing batch.')],
+                    'attention'=>[$l->t('Needs attention'),$l->t('A filing or sync issue needs attention for these books.')],
+                ] as $key=>[$label,$help]) $metric('filing',$key,$label,$help,(int)($_['filingCounts'][$key] ?? 0)); ?>
+            </div>
         <?php endif; ?>
     </section>
     <?php endif; ?>
 
     <?php if ($rule || \OCA\Library\Service\ShelfDirection::flow($policy['sync_mode']) !== 'legacy'): ?>
-    <section class="library-shelf-sync-panel" aria-labelledby="library-shelf-sync-activity" data-shelf-review>
+    <section class="library-shelf-sync-panel" aria-labelledby="library-shelf-sync-activity" data-shelf-review
+        data-progress-url="<?php p($_['url'].'?progress=1'); ?>" data-progress-context="<?php p($progress['context']); ?>">
         <h2 id="library-shelf-sync-activity"><?php p($l->t('Sync activity')); ?></h2>
         <p class="hidden-visually" data-shelf-review-status role="status"></p>
         <?php if (!in_array(\OCA\Library\Service\ShelfDirection::flow($policy['sync_mode']),['legacy','catalogue'],true)): ?>
@@ -212,31 +232,43 @@ $hidden = static function (string $action, int $id = 0, string $field = '', stri
                 <?php endif; ?>
             </details>
         <?php endif; ?>
+        <label class="library-progress-live" data-live-control hidden>
+            <input type="checkbox" checked data-live-toggle>
+            <?php p($l->t('Update counters every 30 seconds')); ?>
+        </label>
+        <p data-progress-message role="status"></p>
         <div data-shelf-review-counts>
-        <dl class="library-shelf-sync-metrics">
-            <?php $countsByStatus = array_column($_['counts'], 'books', 'status');
-            $countsByStatus+=($_['attentionCounts'] ?? []);
-            foreach (['pending'=>$states['pending']]+$groups+['synced'=>$states['synced']] as $state => $text): ?>
-                <div><dt><?php p($text); ?></dt><dd><?php p((int)($countsByStatus[$state] ?? 0)); ?></dd></div>
-            <?php endforeach;
-            foreach (['indexing' => $l->t('Awaiting catalogue indexing'), 'imports' => $l->t('Catalogue updates'),
-                'writes' => $l->t('Verified file writes'), 'moves' => $l->t('Completed moves')] as $key => $text): ?>
-                <div><dt><?php p($text); ?></dt><dd><?php p(array_sum(array_column($_['counts'], $key))); ?></dd></div>
-            <?php endforeach; ?>
-        </dl>
-        <?php $waiting=array_filter(array_column($_['counts'],'oldest'));
-            $progress=array_filter(array_column($_['counts'],'latest_progress')); ?>
-        <?php if ($waiting): ?><p><?php p($l->t('Oldest waiting book')); ?> · <?php p($l->l('datetime',(int)min($waiting))); ?></p><?php endif; ?>
-        <?php if ($progress): ?><p><?php p($l->t('Last worker activity')); ?> · <?php p($l->l('datetime',(int)max($progress))); ?></p><?php endif; ?>
-        <?php if (!empty($_['attentionCounts']['mount'])): ?>
-            <div role="status" id="library-shelf-mount-access">
+        <h3><?php p($l->t('Book status')); ?></h3>
+        <div class="library-progress-grid">
+            <?php foreach ([
+                'pending'=>[$states['pending'],$l->t('Books waiting for a check or being processed by the worker.')],
+                'decision'=>[$groups['decision'],$l->t('Books with one or more metadata differences that need your choice.')],
+                'retry'=>[$groups['retry'],$l->t('Books the worker will try again after a temporary problem.')],
+                'blocked'=>[$groups['blocked'],$l->t('Open the book in the review list to see what needs fixing before sync can continue.')],
+                'mount'=>[$groups['mount'],$l->t('Books waiting for write access to their storage.')],
+                'synced'=>[$states['synced'],$l->t('The check finished with no outstanding work under this shelf’s settings. Matching values and differences you chose to keep can both reach this state.')],
+                'indexing'=>[$l->t('Awaiting catalogue indexing'),$l->t('Books awaiting author or series indexing. This count can overlap other book states.')],
+            ] as $key=>[$label,$help]) $metric('books',$key,$label,$help,(int)($progress['books']->$key ?? 0)); ?>
+        </div>
+        <h3><?php p($l->t('Completed operations')); ?></h3>
+        <p><?php p($l->t('A book can reach In sync without a file write or move.')); ?></p>
+        <div class="library-progress-grid">
+            <?php foreach ([
+                'imports'=>[$l->t('Catalogue updates'),$l->t('Metadata updates imported into the catalogue during this sync period.')],
+                'writes'=>[$l->t('Verified file writes'),$l->t('Metadata writes to book files acknowledged after verification during this sync period.')],
+                'moves'=>[$l->t('Moves confirmed by sync'),$l->t('Moves acknowledged by the sync worker during this sync period. Filing batch totals use the current batch instead.')],
+            ] as $key=>[$label,$help]) $metric('books',$key,$label,$help,(int)$progress['books']->$key); ?>
+        </div>
+        <?php foreach (['oldest'=>$l->t('Oldest waiting book'),'latest'=>$l->t('Last worker activity')] as $key=>$label): ?>
+            <p <?php if (!$progress[$key]) p('hidden'); ?>><?php p($label); ?> · <span data-progress-time="<?php p($key); ?>"><?php p($progress[$key]); ?></span></p>
+        <?php endforeach; ?>
+            <div id="library-shelf-mount-access" <?php if (empty($_['attentionCounts']['mount'])) p('hidden'); ?>>
                 <strong><?php p($l->t('Restore write access to this mount.')); ?></strong>
-                <a href="<?php p($_['url'].'?filter=mount'); ?>"><?php p($l->t('Books on read-only storage').' · '.(int)$_['attentionCounts']['mount']); ?></a>
+                <a href="<?php p($_['url'].'?filter=mount'); ?>"><?php p($l->t('Books on read-only storage')); ?></a>
                 <form method="post" action="<?php p($_['action']); ?>"><?php $hidden('probe-mount'); ?>
                     <button><?php p($l->t('Recheck storage')); ?></button>
                 </form>
             </div>
-        <?php endif; ?>
         </div>
         <div class="library-shelf-sync-toolbar">
             <form method="get" action="<?php p($_['url']); ?>">
@@ -247,7 +279,7 @@ $hidden = static function (string $action, int $id = 0, string $field = '', stri
                         <?php endforeach; ?>
                     </select>
                 </label>
-                <button><?php p($l->t('Refresh')); ?></button>
+                <button><?php p($l->t('Refresh book list')); ?></button>
             </form>
             <div data-shelf-review-missing>
             <?php $missing = array_filter($_['books'], static fn($book) => $book['locate']);
@@ -268,8 +300,8 @@ $hidden = static function (string $action, int $id = 0, string $field = '', stri
                 <header>
                     <h3><a href="<?php p($_['catalogue'] . '?details=' . (int)$book['item_id']); ?>"><bdi><?php p($book['title']); ?></bdi></a></h3>
                     <p><?php p($book['status']==='attention' ? $groups[$book['attention_group']] : $states[$book['status']]); ?>
-                        <?php if ($book['status']==='attention' && $book['due_at']>0): ?>
-                            · <?php p($l->t('Retry after {time}', ['time'=>gmdate('Y-m-d H:i \\U\\T\\C',(int)$book['due_at'])])); ?>
+                        <?php if ($book['attention_group']==='retry' && $book['due_at']>1): ?>
+                            · <?php p($l->t('Retry after %s', [gmdate('Y-m-d H:i \\U\\T\\C',(int)$book['due_at'])])); ?>
                         <?php endif; ?>
                         <?php if ($book['last_ok']) p(' · ' . $l->t('Last synced') . ' ' . gmdate('Y-m-d H:i \\U\\T\\C', (int)$book['last_ok'])); ?>
                         <?php if ($book['custom']): ?> · <span><?php p($l->t('Custom location')); ?></span><?php endif; ?>

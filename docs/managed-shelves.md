@@ -40,6 +40,11 @@ On a writable two-way shelf, **Catalogue wins** resolves uncertain field conflic
 
 In **Sync activity**, **Needs a decision** means a field needs a choice, **Waiting to retry** means Library will try again (for example after space becomes available), and **Blocked** means a source or write needs intervention. A conflict rule cannot repair a missing file or make protected metadata writable.
 
+**Queued or syncing** counts books waiting for a check or being processed. **In sync** means the check is complete under the shelf’s settings, including when you chose to keep a difference. **Verified file writes** counts confirmed metadata writes. A matching book can move to **In sync** with zero writes. The filing panel shows outcomes for the current filing batch, while **Moves confirmed by sync** counts acknowledgements during the current sync period.
+
+Open any counter for its explanation. While the page is visible, counters refresh every 30 seconds. You can pause updates and use **Refresh book list** to reload the selected review list.
+
+
 The legacy import and two-way modes shown on unmigrated shelves cover EPUBs, PDFs and standalone OPFs, plus eligible companion OPFs. The fields are title, subtitle, credited authors, series and part number, genres, publisher, publication date, language, description, subjects, identifiers (ISBN, ISSN, ASIN and GGKEY), and classifications including Dewey and Library of Congress. For example, changing a Calibre series position from 2 to 3 updates Details and can rename a book under a `%series_number%` convention. In legacy two-way mode, an exclusive OPF can be updated alongside its book. Shared sidecars, conflicting representations and unsupported writes appear for attention. Lists, favourites and reading positions stay in Library.
 
 ### Catch up earlier catalogue edits
