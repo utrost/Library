@@ -1,10 +1,13 @@
 OC.L10N.register(
     "library",
     {
+        "Mixed": "Mixed",
+        "Browse shelf as": "Browse shelf as",
+        "Save browsing preference": "Save browsing preference",
+        "Periodicals use the recorded publication name, or the first folder on a Periodicals shelf. Mixed shelves include named magazines and journals.": "Periodicals use the recorded publication name, or the first folder on a Periodicals shelf. Mixed shelves include named magazines and journals.",
         "Periodicals": "Periodicals",
         "Search periodicals": "Search periodicals",
         "Open periodical": "Open periodical",
-        "Magazines and journals are grouped by their publication name. Set the type and publication name in item details.": "Magazines and journals are grouped by their publication name. Set the type and publication name in item details.",
         "Review matching magazine and journal issues across all your shelves.": "Review matching magazine and journal issues across all your shelves.",
         "Merge": "Merge",
         "New publication name": "New publication name",

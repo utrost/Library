@@ -151,5 +151,46 @@ try {
     $moves->apply($uid, $one, $two, [], $review['token']);
     $link = $db->executeQuery('SELECT series_id,part_number FROM *PREFIX*library_item_series WHERE user_id=? AND item_id=? AND slot=0',[$uid,$first])->fetchAssociative();
     check((int)$link['series_id'] === $two && $link['part_number'] === '2.5', 'Series merge preserves part number');
+    // Exercise shelf browsing against real files. Only the shelf preference may change.
+    $roots = Server::get(RootService::class);
+    $shelf = Server::get(IRootFolder::class)->getUserFolder($uid)->newFolder('Zeitschriften');
+    $issues = $shelf->newFolder('Fötö Praxis')->newFolder('2026');
+    $pdf = $issues->newFile('Issue 79.epub', fixtureBook('Issue 79','Press','Test','Collection'));
+    $shelf->newFile('Loose.epub', fixtureBook('Loose','Press','Test','Collection'));
+    $magazines = $roots->saveRoot($uid, '/Zeitschriften', 'Zeitschriften');
+    Server::get(LibraryScanner::class)->scan($uid, $magazines['id']);
+    $issue = (int)$db->executeQuery('SELECT id FROM *PREFIX*library_items WHERE user_id=? AND title=?',[$uid,'Issue 79'])->fetchOne();
+    $items->updateItem($uid,$issue,['publication'=>null,'publicationType'=>'other']);
+    $before = $items->findItem($uid,$issue);
+    $hash = hash('sha256', $pdf->getContent());
+    $queueCounts = static function () use ($db, $uid): array {
+        $counts = [];
+        foreach (['library_curation_jobs','library_file_sync','library_filing_jobs','library_shelf_sync'] as $table) {
+            $counts[$table] = (int)$db->executeQuery("SELECT COUNT(*) FROM *PREFIX*$table WHERE user_id=?",[$uid])->fetchOne();
+        }
+        return $counts;
+    };
+    $queued = $queueCounts();
+    $roots->setBrowseMode($uid.'-other',$magazines['id'],'periodicals');
+    check($roots->findRoot($uid,$magazines['id'])['browseMode'] === 'mixed', 'Shelf ownership');
+    $roots->setBrowseMode($uid,$magazines['id'],'periodicals');
+    $filtered = ['periodicalOnly'=>'1','publication'=>'Fötö Praxis'];
+    $folderGroup = $catalogue->publicationDirectory($uid, ['folder'=>'/Zeitschriften'], 'Fötö', false, 1)['rows'];
+    check($folderGroup === [['label'=>'Fötö Praxis','credits'=>[],'publications'=>1]], 'Nested issue uses first folder, with no editable credit');
+    check($catalogue->countCatalogue($uid,$filtered) === 1 && !$catalogue->publicationDirectory($uid, [], 'Loose', false, 1)['rows'], 'Group counts and loose files');
+    check($catalogue->publicationIssueContext($uid,'Fötö Praxis',true)['itemCount'] === 1, 'Folder-based timeline');
+    $window = Server::get(\OCA\Library\Service\SharedCatalogue::class)->query($uid, [], $filtered, ['limit'=>20], publishersOnly:true);
+    check(count($window['items']) === 1 && $window['items'][0]['periodicalLabel'] === 'Fötö Praxis', 'Permission-window projection and filtering');
+    check(!$catalogue->publicationDirectory($uid, [], 'Fötö', false, 1, recordedOnly:true)['rows'], 'Folder groups are excluded from metadata merge targets');
+    reject(fn() => $jobs->createGroupChange($uid, 'publication', 'rename', 'Fötö Praxis', 'Changed', $rid()), 'metadata_merge_selection_changed');
+    $after = $items->findItem($uid,$issue);
+    foreach (['metadataRevision','publication','publicationType','series','seriesNumber'] as $field) check($before[$field] === $after[$field], 'Catalogue field changed: '.$field);
+    check($hash === hash('sha256', $pdf->getContent()) && $queueCounts() === $queued, 'Setting did not write files or create edit jobs');
+    $items->updateItem($uid,$issue,['publication'=>'Recorded Title']);
+    check($catalogue->countCatalogue($uid,$filtered) === 0 && $catalogue->publicationDirectory($uid, [], 'Recorded Title', false, 1)['rows'][0]['credits'] === ['Recorded Title'], 'Recorded title takes precedence');
+    foreach (['books','comics','mixed'] as $mode) {
+        $roots->setBrowseMode($uid,$magazines['id'],$mode);
+        check(!$catalogue->publicationDirectory($uid, [], 'Recorded Title', false, 1)['rows'], 'Switching mode changes browsing immediately');
+    }
     echo "Publisher, publication, subject and series edit and merge checks passed.\n";
 } finally { $user->delete(); }

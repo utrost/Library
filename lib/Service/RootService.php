@@ -92,6 +92,26 @@ final class RootService {
             ->executeStatement();
     }
 
+    public function setBrowseMode(string $uid, int $rootId, string $mode): void {
+        if (!in_array($mode, ['mixed','books','comics','periodicals'], true)) throw new \InvalidArgumentException('browse_mode');
+        $qb = $this->db->getQueryBuilder();
+        $qb->update('library_roots')->set('browse_mode', $qb->createNamedParameter($mode))
+            ->where($qb->expr()->eq('id', $qb->createNamedParameter($rootId)))
+            ->andWhere($qb->expr()->eq('user_id', $qb->createNamedParameter($uid)))
+            ->executeStatement();
+    }
+
+    /** Shelf entry points select a presentation while retaining access to all items. */
+    public static function browseLink(array $scope, string $mode): string {
+        $options = match ($mode) {
+            'periodicals' => ['publications'=>'1'],
+            'comics' => ['sort'=>'publication'],
+            'books' => ['sort'=>'title'],
+            default => [],
+        };
+        return '?' . http_build_query($scope + $options);
+    }
+
     public function setRootEnabled(string $userId, int $rootId, bool $enabled): void {
         $qb = $this->db->getQueryBuilder();
         $qb->update('library_roots')
@@ -176,6 +196,7 @@ final class RootService {
             'scanInterval' => isset($row['scan_interval']) ? (int)$row['scan_interval'] : null,
             'scanDueAt' => (int)($row['scan_due_at'] ?? 0),
             'eligibleEdits' => !empty($row['shelf_edit_write']),
+            'browseMode' => $row['browse_mode'] ?? 'mixed',
             'syncMode' => $row['sync_mode'] ?? 'legacy',
             'lastScanAt' => $row['last_scan_at'] !== null ? (int)$row['last_scan_at'] : null,
         ];

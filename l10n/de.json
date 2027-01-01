@@ -1,9 +1,12 @@
 {
     "translations": {
+        "Mixed": "Gemischt",
+        "Browse shelf as": "Regal durchsuchen als",
+        "Save browsing preference": "Ansichtseinstellung speichern",
+        "Periodicals use the recorded publication name, or the first folder on a Periodicals shelf. Mixed shelves include named magazines and journals.": "Periodika verwenden den erfassten Publikationsnamen oder den ersten Ordner im Periodika-Regal. Aus gemischten Regalen werden Magazine und Fachzeitschriften mit Publikationsnamen angezeigt.",
         "Periodicals": "Periodika",
         "Search periodicals": "Periodika suchen",
         "Open periodical": "Periodikum öffnen",
-        "Magazines and journals are grouped by their publication name. Set the type and publication name in item details.": "Magazine und Fachzeitschriften werden nach ihrem Publikationsnamen gruppiert. Typ und Publikationsname lassen sich in den Details des Eintrags festlegen.",
         "Review matching magazine and journal issues across all your shelves.": "Prüfe die passenden Ausgaben von Magazinen und Fachzeitschriften in allen deinen Regalen.",
         "Merge": "Zusammenführen",
         "New publication name": "Neuer Publikationsname",

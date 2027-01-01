@@ -410,7 +410,7 @@ final class CurationJobService {
                             if (!isset($live[$itemId]) || $live[$itemId] !== ($j['data']['outcomeStamps'][$itemId] ?? null)) throw new MetadataConflictException('metadata_changed');
                         }
                         if (!$undo && $merge && $j['data']['spec']['field'] === 'publication'
-                            && !in_array($item['publicationType'], ItemMetadata::PERIODICAL_TYPES, true)) {
+                            && !($this->catalogue ?? \OCP\Server::get(CatalogueQueryService::class))->isEditablePeriodical($uid, $itemId)) {
                             throw new MetadataConflictException('metadata_changed');
                         }
                         if ($undo) {

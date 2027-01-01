@@ -153,7 +153,7 @@ final class SharedCatalogue {
             // Access was verified above. Counting publishers needs no book details, links or facets.
             return [
                 'items' => array_map(static fn(array $row): array => [
-                    'publisher' => $row['publisher'], 'publication' => $row['publication'], 'shareOwner' => $scopes[(int)$row['grant_id']]['owner'],
+                    'publisher' => $row['publisher'], 'publication' => $row['publication'], 'periodicalLabel' => $row['periodical_label'] ?? '', 'shareOwner' => $scopes[(int)$row['grant_id']]['owner'],
                 ], $rows),
                 'nextCursor' => $hasNext ? $this->encode($context, false, $last) : '',
             ];

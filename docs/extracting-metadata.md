@@ -11,7 +11,7 @@ Library can preview metadata suggested by your folder and filename conventions. 
 
 ## Magazine issues and cover dates
 
-In **Discover → Periodicals**, Library groups items whose **Type** is **Magazine** or **Journal** by their **Publication / periodical** name. You can set both fields in item details. **Discover → Series** uses the series assignment and part number. An issue can belong to both, for example when it is also part of a separately numbered collection.
+In **Shelf settings → Browse shelf as**, choose **Periodicals** to group issues by their recorded publication name. A file without that name uses the first folder below the shelf, including when issues are nested in year folders. Unnamed files directly under the shelf are available through **All publications**. **Mixed** shelves contribute named magazines and journals. **Books** and **Comics** shelves open by title and publication respectively. Changing this preference affects catalogue browsing only. Series assignments, item metadata and file synchronization are independent.
 
 Select a shelf and issue folder, load the sample, then expand **Magazine issues and dates**. The preview uses catalogue paths and reads no book contents. A printed issue such as `No. 064` stays separate from a collection's series position. A cover date can be a year, month, day or range. The original wording remains available alongside the normalized dates.
 

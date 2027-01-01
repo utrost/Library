@@ -11,6 +11,7 @@ use OCA\Library\Service\SecurityAuditLogger;
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
 use OCP\AppFramework\Http\RedirectResponse;
+use OCP\AppFramework\Http\DataResponse;
 use OCP\IRequest;
 use OCP\IURLGenerator;
 use OCP\IUserSession;
@@ -80,6 +81,18 @@ final class RootController extends Controller {
         }
 
         return $this->redirectToSettings();
+    }
+
+    #[NoAdminRequired]
+    public function browse(int $rootId, string $mode): RedirectResponse|DataResponse {
+        $uid = $this->userSession->getUser()?->getUID();
+        if ($uid === null || !$this->rootService->findRoot($uid, $rootId)) return new DataResponse([], 404);
+        try {
+            $this->rootService->setBrowseMode($uid, $rootId, $mode);
+        } catch (\InvalidArgumentException) {
+            return new DataResponse(['error'=>'invalid_browse_mode'], 400);
+        }
+        return new RedirectResponse($this->urlGenerator->getAbsoluteURL('/settings/user/library') . '#library-root-' . $rootId);
     }
 
     #[NoAdminRequired]

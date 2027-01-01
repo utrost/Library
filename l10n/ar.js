@@ -1,10 +1,13 @@
 OC.L10N.register(
     "library",
     {
+        "Mixed": "مختلط",
+        "Browse shelf as": "تصفّح الرف بصفته",
+        "Save browsing preference": "حفظ تفضيل التصفح",
+        "Periodicals use the recorded publication name, or the first folder on a Periodicals shelf. Mixed shelves include named magazines and journals.": "تُعرض الدوريات باسم المنشور المسجّل أو باسم المجلد الأول في رف الدوريات. وتشمل الرفوف المختلطة المجلات والدوريات العلمية ذات الأسماء المسجّلة.",
         "Periodicals": "الدوريات",
         "Search periodicals": "البحث في الدوريات",
         "Open periodical": "فتح الدورية",
-        "Magazines and journals are grouped by their publication name. Set the type and publication name in item details.": "تُجمع المجلات والدوريات العلمية حسب اسم المنشور. يمكنك تعيين النوع واسم المنشور في تفاصيل العنصر.",
         "Review matching magazine and journal issues across all your shelves.": "راجع أعداد المجلات والدوريات العلمية المطابقة في جميع رفوفك.",
         "Merge": "دمج",
         "New publication name": "اسم المنشور الجديد",

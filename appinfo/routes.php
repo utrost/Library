@@ -82,6 +82,7 @@ return [
         ['name' => 'page#creator', 'url' => '/creators/{creator}', 'verb' => 'GET', 'requirements' => ['creator' => '.+']],
         ['name' => 'root#save', 'url' => '/roots', 'verb' => 'POST'],
         ['name' => 'root#update', 'url' => '/roots/{rootId}', 'verb' => 'POST'],
+        ['name' => 'root#browse', 'url' => '/roots/{rootId}/browse', 'verb' => 'POST'],
         ['name' => 'root#toggle', 'url' => '/roots/{rootId}/toggle', 'verb' => 'POST'],
         ['name' => 'root#delete', 'url' => '/roots/{rootId}/delete', 'verb' => 'POST'],
         ['name' => 'root_share#index', 'url' => '/shares', 'verb' => 'GET'],
