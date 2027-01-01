@@ -58,6 +58,9 @@ final class ShelfFieldMerge {
 
     public static function sameValues(string $field, array $left, array $right): bool {
         if ($left === $right) return true;
+        if ($field === 'genres') {
+            return self::genreKeys($left) === self::genreKeys($right);
+        }
         if ($field === 'identifiers') {
             return self::identifierKeys($left) === self::identifierKeys($right);
         }
@@ -71,6 +74,18 @@ final class ShelfFieldMerge {
         }
 
         return false;
+    }
+
+    /** Compare genre sets without changing the labels stored in the catalogue or file. */
+    private static function genreKeys(array $genres): array {
+        $keys = [];
+        foreach ($genres as $genre) {
+            $normalized = \Normalizer::normalize($genre, \Normalizer::FORM_C);
+            $keys[] = $normalized === false ? $genre : $normalized;
+        }
+        $keys = array_unique($keys);
+        sort($keys, SORT_STRING);
+        return $keys;
     }
 
     /** Also accepts the display strings saved in review evidence by earlier releases. */
